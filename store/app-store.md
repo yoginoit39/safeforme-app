@@ -20,7 +20,7 @@ Food, cosmetics, supplements
 Scan food, cosmetics, supplements or pet food and see what's in it, checked against your allergies, diet, family and pets, with the source for every flag. Free, no account.
 
 ## Keywords (max 100, comma separated, no spaces)
-allergy,halal,vegan,gluten,barcode,cosmetics,supplement,vitamins,pet,baby,diabetes,kosher,e-number
+allergy,halal,vegan,gluten,barcode,cosmetics,supplement,vitamins,pet,baby,sugar,kosher,e-number
 
 ## Description
 Use the "Full description" text from `store/listing.md` (same app, same wording).

@@ -60,7 +60,7 @@ describe('cosmetics check', () => {
   });
 
   it('pregnancy + retinol → NOT SAFE; vegan + beeswax → NOT SAFE', () => {
-    expect(computeBeautyVerdict(cream('Aqua, Retinol'), profile({ rules: ['pregnancy'] })).level).toBe('not-safe');
+    expect(computeBeautyVerdict(cream('Aqua, Retinol'), profile({ rules: ['alcohol-caffeine'] })).level).toBe('not-safe');
     expect(computeBeautyVerdict(cream('Aqua, Cera Alba'), profile({ rules: ['vegan'] })).level).toBe('not-safe');
     expect(computeBeautyVerdict(cream('Aqua, Cocos Nucifera Oil'), profile({ rules: ['vegan'] })).level).toBe('safe');
   });

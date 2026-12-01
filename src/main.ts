@@ -29,7 +29,7 @@ import { canReadOnDevice, readLabelOnDevice } from './data/ocr';
 import { prewarmScanner, scannerSupported, startScan, type ScanSession } from './scanner';
 import {
   FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, isPinned, loadAlerts, loadHistory, loadLabel, loadLang, loadPinned, loadProfile, pinProduct, unpinProduct, loadStack, loadStats,
-  recordScan, forgetLabel, keepHistoryLabels, saveFamily, saveAlerts, saveGeminiKey, saveLabel, savePinned, saveProfile, saveStack, setFlag,
+  recordScan, forgetLabel, keepHistoryLabels, migrateRenamedOptions, saveFamily, saveAlerts, saveGeminiKey, saveLabel, savePinned, saveProfile, saveStack, setFlag,
 } from './storage';
 
 // ---------- constants ----------
@@ -113,12 +113,12 @@ const RULE_OPTS: [string, string, string][] = [
   ['kosher', 'Kosher', 'Flags pork and shellfish. Only certified products show “Fits your profile”.'],
   ['vegan', 'Vegan', 'Flags any animal ingredient.'],
   ['vegetarian', 'Vegetarian', 'Flags meat, fish and gelatin.'],
-  ['pregnancy', 'Pregnancy', 'Flags alcohol, warns on caffeine.'],
+  ['alcohol-caffeine', 'Avoid alcohol, limit caffeine', 'Flags alcohol and warns on caffeine. Also uses the stricter pregnancy limits for supplements, and flags retinoids in cosmetics.'],
   ['celiac', 'Celiac / gluten-free', 'Flags gluten, traces of gluten, and oats without a gluten-free label.'],
   ['lactose', 'Lactose intolerant', 'Flags milk ingredients unless the product is labeled lactose-free.'],
 ];
 const WATCH_OPTS: [string, string, string][] = [
-  ['diabetes', 'Diabetes', 'Watch sugar.'],
+  ['sugar-strict', 'Watch sugar closely', 'Flags sugar above 5g per 100g, and lowers the score further for it.'],
   ['low-sugar', 'Low sugar', 'Watch sugar in general.'],
   ['low-salt', 'Low salt', 'Watch salt, e.g. for blood pressure.'],
   ['cholesterol', 'Cholesterol', 'Watch saturated fat.'],
@@ -171,6 +171,7 @@ type Notice = { kind: 'error' | 'info' | 'warn' | 'not-found' | 'saved'; text: s
 type InstallEvent = Event & { prompt(): Promise<unknown> };
 
 keepHistoryLabels();
+migrateRenamedOptions();
 let profile: Profile = loadProfile();
 /** Other people and pets the user shops for. */
 let family: Member[] = loadFamily();
@@ -915,7 +916,7 @@ function welcomeView(): string {
       <div class="welcome__mark">${icon('check')}</div>
       <h1>What’s in it, for <em>you</em>?</h1>
       <ul class="welcome__points">
-        <li><span>${icon('profile')}</span><div><strong>Tell us what to watch for</strong><small>Allergies, halal, vegan, diabetes, pregnancy, goals. Add family and pets too.</small></div></li>
+        <li><span>${icon('profile')}</span><div><strong>Tell us what to watch for</strong><small>Allergies, halal, vegan, sugar, alcohol and caffeine, goals. Add family and pets too.</small></div></li>
         <li><span>${icon('scan')}</span><div><strong>Scan any barcode</strong><small>Food, cosmetics and pet food. Or search by name.</small></div></li>
         <li><span>${icon('shield')}</span><div><strong>See it in plain words</strong><small>What’s inside, checked against your needs, with the source for every flag.</small></div></li>
       </ul>
@@ -1530,7 +1531,7 @@ function recallHtml(p: ProductData): string {
 /** Supplements: no score. Doses against official limits, what the label hides, and the daily total. */
 function supplementHtml(p: ProductData): string {
   const s = p.supplement;
-  const pregnant = profile.rules.includes('pregnancy');
+  const pregnant = profile.rules.includes('alcohol-caffeine');
   const inStack = stack.some((i) => i.id === stackId(p));
   const doses = s ? dailyTotals([s], 'adult', pregnant) : [];
   const perDay = s?.perDay ?? 1;
@@ -1543,7 +1544,7 @@ function supplementHtml(p: ProductData): string {
         <p class="hint">${s.serving ? `Serving: ${esc(s.serving)}. ` : ''}${perDay > 1 ? `The label directs up to ${perDay} servings a day, so amounts are multiplied by ${perDay}.` : 'Based on one serving a day.'}</p>
         ${doses.length
           ? `<ul class="doses">${doses.map(doseRow).join('')}</ul>
-             <p class="hint">Upper limit (the official “Tolerable Upper Intake Level”): the highest daily amount likely to pose no risk${pregnant ? ' in pregnancy' : ' for adults'}. Source: ${rich(LIMITS_SOURCE)}.</p>`
+             <p class="hint">Upper limit (the official “Tolerable Upper Intake Level”): the highest daily amount likely to pose no risk${pregnant ? ' in pregnancy (the stricter limits your “Avoid alcohol, limit caffeine” setting uses)' : ' for adults'}. Source: ${rich(LIMITS_SOURCE)}.</p>`
           : '<p>No vitamin or mineral with an official upper limit is listed.</p>'}
         ${others.length
           ? `<details class="ing__all"><summary>Everything else per serving (${others.length})</summary>
@@ -1583,7 +1584,7 @@ const stackId = (p: ProductData) => p.barcode ?? p.name;
 /** The saved daily supplements added together. `preview` shows what adding this product would do. */
 function stackTotalsHtml(preview: ProductData | null): string {
   if (!stack.length) return '<p class="hint">Save what you take every day. Greenlit adds each vitamin and mineral up across all of them and shows when the total passes an official upper limit. Several bottles together can pass a limit that no single one does.</p>';
-  const pregnant = profile.rules.includes('pregnancy');
+  const pregnant = profile.rules.includes('alcohol-caffeine');
   const items = [...stack, ...(preview?.supplement ? [preview.supplement] : [])];
   const totals = dailyTotals(items, 'adult', pregnant).filter((d) => d.share > 0.5).slice(0, 6);
   return `

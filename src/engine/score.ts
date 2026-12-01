@@ -66,7 +66,7 @@ export function computeScore(product: ProductData, profile: Profile): Score | nu
     reasons.push(`${signed(points)} — ${why}`);
   };
 
-  if (profile.watch.includes('diabetes') || profile.watch.includes('low-sugar')) {
+  if (profile.watch.includes('sugar-strict') || profile.watch.includes('low-sugar')) {
     if (n.sugars !== undefined && n.sugars > 5) {
       adjust(n.sugars > 15 ? -25 : -10, `high sugar for your sugar watch (${fmt(n.sugars)}g per 100g).`);
     }

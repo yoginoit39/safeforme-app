@@ -129,7 +129,7 @@ export function explain(product: ProductData, profile: Profile, verdict: Verdict
   const { main } = splitTraces((product.ingredientsText ?? '').toLowerCase());
   const insights: Insight[] = [];
   const watch = new Set(profile.watch);
-  const sugarWatch = watch.has('diabetes') || watch.has('low-sugar');
+  const sugarWatch = watch.has('sugar-strict') || watch.has('low-sugar');
 
   // --- nutrition ---
   if (n.sugars !== undefined) {
@@ -179,7 +179,7 @@ export function explain(product: ProductData, profile: Profile, verdict: Verdict
     if (palm) insights.push({ tone: 'warn', short: 'palm oil', title: 'Contains palm oil', detail: 'A cheap vegetable fat that is high in saturated fat.' });
     const hydro = findTerm(main, HYDROGENATED);
     if (hydro) insights.push({ tone: hydro.startsWith('partial') ? 'bad' : 'warn', short: 'hydrogenated fat', title: `Contains ${hydro} fat`, detail: 'An industrially hardened fat.' });
-    if (findTerm(main, CAFFEINE) || (n.caffeine ?? 0) > 0) insights.push({ tone: profile.rules.includes('pregnancy') || watch.has('no-caffeine') ? 'warn' : 'info', short: 'caffeine', title: 'Contains caffeine' });
+    if (findTerm(main, CAFFEINE) || (n.caffeine ?? 0) > 0) insights.push({ tone: profile.rules.includes('alcohol-caffeine') || watch.has('no-caffeine') ? 'warn' : 'info', short: 'caffeine', title: 'Contains caffeine' });
 
     const es = eNumbers(main);
     const words = findAll(main, ADDITIVE_WORDS, 5);

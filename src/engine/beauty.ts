@@ -176,10 +176,10 @@ export function computeBeautyVerdict(product: ProductData, profile: Profile): Ve
     if (hit) warnings.push(`Contains ${label} (${hit}) — on your avoid list.`);
   }
 
-  if (rules.has('pregnancy')) {
+  if (rules.has('alcohol-caffeine')) {
     const retinoid = findTerm(text, RETINOIDS);
-    if (retinoid) notSafe.push(`Contains a retinoid (“${retinoid}”) — avoid while pregnant.`);
-    if (findTerm(text, SALICYLIC)) warnings.push('Contains salicylic acid — ask your doctor about using it while pregnant.');
+    if (retinoid) notSafe.push(`Contains a retinoid (“${retinoid}”) — to be avoided in pregnancy, which your “Avoid alcohol, limit caffeine” setting also checks.`);
+    if (findTerm(text, SALICYLIC)) warnings.push('Contains salicylic acid — if you are pregnant, ask your doctor about using it.');
   }
 
   if (rules.has('vegan')) {

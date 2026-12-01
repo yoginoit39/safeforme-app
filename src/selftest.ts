@@ -10,7 +10,7 @@ import { computeScore } from './engine/score';
 import { loadGeminiKey } from './storage';
 import type { Profile } from './types';
 
-const TEST_PROFILE: Profile = { allergies: ['peanuts'], rules: ['halal'], watch: ['diabetes'], goal: 'none' };
+const TEST_PROFILE: Profile = { allergies: ['peanuts'], rules: ['halal'], watch: ['sugar-strict'], goal: 'none' };
 
 type Check = { name: string; pass: boolean; got: string };
 

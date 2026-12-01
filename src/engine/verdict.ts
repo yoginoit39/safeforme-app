@@ -280,7 +280,7 @@ const RULE_LABEL: Record<string, string> = {
   kosher: 'kosher',
   vegan: 'vegan',
   vegetarian: 'vegetarian',
-  pregnancy: 'pregnancy',
+  'alcohol-caffeine': 'avoiding alcohol',
 };
 
 // ---------- text matching ----------
@@ -507,12 +507,12 @@ export function computeVerdict(product: ProductData, profile: Profile): Verdict 
     }
   }
 
-  if (rules.has('pregnancy')) {
+  if (rules.has('alcohol-caffeine')) {
     const alcohol = findTerm(main, ALCOHOL);
-    if (alcohol) notSafe.push(`Contains alcohol (${alcohol}) — avoid while pregnant.`);
-    else if (!hasText) unverifiable.push('pregnancy');
+    if (alcohol) notSafe.push(`Contains alcohol (${alcohol}) — you chose to avoid alcohol.`);
+    else if (!hasText) unverifiable.push('alcohol-caffeine');
     const caffeine = (product.nutriments?.caffeine ?? 0) > 0 || findTerm(main, CAFFEINE);
-    if (caffeine) warnings.push('Contains caffeine — limit while pregnant.');
+    if (caffeine) warnings.push('Contains caffeine — you chose to limit caffeine.');
   }
 
   if (rules.has('lactose')) {
@@ -635,9 +635,9 @@ export function healthConcerns(product: ProductData, profile: Profile): string[]
   const n = product.nutriments ?? {};
   const watch = new Set(profile.watch);
   const out: string[] = [];
-  if ((watch.has('diabetes') || watch.has('low-sugar')) && n.sugars !== undefined && n.sugars > 5) {
+  if ((watch.has('sugar-strict') || watch.has('low-sugar')) && n.sugars !== undefined && n.sugars > 5) {
     const spoons = Math.round((n.sugars / 4) * 2) / 2;
-    out.push(`${n.sugars > 15 ? 'Very high' : 'High'} in sugar for ${watch.has('diabetes') ? 'diabetes' : 'your low-sugar goal'} — ${amount(n.sugars)}g per 100g, about ${amount(spoons)} teaspoon${spoons === 1 ? '' : 's'}.`);
+    out.push(`${n.sugars > 15 ? 'Very high' : 'High'} in sugar for ${watch.has('sugar-strict') ? 'your close watch on sugar' : 'your low-sugar goal'} — ${amount(n.sugars)}g per 100g, about ${amount(spoons)} teaspoon${spoons === 1 ? '' : 's'}.`);
   }
   if (watch.has('low-salt') && n.salt !== undefined && n.salt > 0.6) {
     out.push(`${n.salt > 1.5 ? 'Very salty' : 'Salty'} for a low-salt diet — ${amount(n.salt)}g salt per 100g.`);

@@ -128,10 +128,10 @@ describe('verdict: rules', () => {
   });
 
   it('pregnancy: alcohol → NOT SAFE; caffeine → SAFE with a warning', () => {
-    expect(computeVerdict(product({ ingredientsText: 'cream, rum, sugar' }), profile({ rules: ['pregnancy'] })).level).toBe('not-safe');
-    const v = computeVerdict(cola, profile({ rules: ['pregnancy'] }));
+    expect(computeVerdict(product({ ingredientsText: 'cream, rum, sugar' }), profile({ rules: ['alcohol-caffeine'] })).level).toBe('not-safe');
+    const v = computeVerdict(cola, profile({ rules: ['alcohol-caffeine'] }));
     expect(v.level).toBe('safe');
-    expect(v.warnings).toContain('Contains caffeine — limit while pregnant.');
+    expect(v.warnings).toContain('Contains caffeine — you chose to limit caffeine.');
   });
 });
 
@@ -143,15 +143,15 @@ describe('score', () => {
 
   it('diabetes + cola: the score drops AND the verdict is "not ideal", never SAFE', () => {
     const base = computeScore(cola, EMPTY_PROFILE)!.value;
-    const s = computeScore(cola, profile({ watch: ['diabetes'] }))!;
+    const s = computeScore(cola, profile({ watch: ['sugar-strict'] }))!;
     expect(s.value).toBe(base - 10);
     expect(s.reasons.join(' ')).toMatch(/high sugar for your sugar watch/);
-    const v = computeVerdict(cola, profile({ watch: ['diabetes'] }));
+    const v = computeVerdict(cola, profile({ watch: ['sugar-strict'] }));
     expect(v.level).toBe('caution');
-    expect(v.reasons[0]).toBe('High in sugar for diabetes — 10.6g per 100g, about 2.5 teaspoons.');
+    expect(v.reasons[0]).toBe('High in sugar for your close watch on sugar — 10.6g per 100g, about 2.5 teaspoons.');
     // Someone with no sugar watch still gets SAFE; so does a diabetic with plain oats.
     expect(computeVerdict(cola, EMPTY_PROFILE).level).toBe('safe');
-    expect(computeVerdict(oats, profile({ watch: ['diabetes'] })).level).toBe('safe');
+    expect(computeVerdict(oats, profile({ watch: ['sugar-strict'] })).level).toBe('safe');
   });
 
   it('low salt, cholesterol and low carb needs also turn SAFE into "not ideal"', () => {
@@ -163,7 +163,7 @@ describe('score', () => {
   });
 
   it('an allergy still wins over a health need', () => {
-    const v = computeVerdict(cookies, profile({ allergies: ['peanuts'], watch: ['diabetes'] }));
+    const v = computeVerdict(cookies, profile({ allergies: ['peanuts'], watch: ['sugar-strict'] }));
     expect(v.level).toBe('not-safe');
   });
 
@@ -176,7 +176,7 @@ describe('score', () => {
   });
 
   it('diabetes + peanut cookies → score 0, clamped', () => {
-    expect(computeScore(cookies, profile({ watch: ['diabetes', 'low-sugar'] }))!.value).toBe(0);
+    expect(computeScore(cookies, profile({ watch: ['sugar-strict', 'low-sugar'] }))!.value).toBe(0);
   });
 
   it('applies goal and salt adjustments', () => {
@@ -217,7 +217,7 @@ describe('data mapping', () => {
     expect(p.allergens).toEqual(['peanuts', 'nuts']);
     expect(computeVerdict(p, profile({ rules: ['halal'] })).level).toBe('not-safe');
     expect(computeVerdict(p, profile({ allergies: ['peanuts'] })).reasons[0]).toBe('Contains peanuts.');
-    expect(computeScore(p, profile({ watch: ['diabetes'] }))!.value).toBe(15);
+    expect(computeScore(p, profile({ watch: ['sugar-strict'] }))!.value).toBe(15);
   });
 
   it('label photo: traces stay traces, and odd nutrition field names are still read', () => {

@@ -39,14 +39,22 @@ function write(key: string, value: unknown): void {
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
+/**
+ * Two options were renamed so the app stores a choice, not a medical condition:
+ * "Diabetes" became "Watch sugar closely" and "Pregnancy" became "Avoid alcohol, limit caffeine".
+ * They do exactly what they did. Profiles saved under the old names are read as the new ones.
+ */
+export const RENAMED_OPTIONS: Record<string, string> = { diabetes: 'sugar-strict', pregnancy: 'alcohol-caffeine' };
+const renamed = (ids: string[]): string[] => [...new Set(ids.map((id) => RENAMED_OPTIONS[id] ?? id))];
+
 /** Accepts anything that was stored and returns a well-formed profile. */
 function cleanProfile(p: Partial<Profile> | null | undefined): Profile {
   if (!p || typeof p !== 'object') return { ...EMPTY_PROFILE, skin: [] };
   const goals: Profile['goal'][] = ['none', 'lose-weight', 'build-muscle', 'eat-cleaner'];
   return {
     allergies: strings(p.allergies),
-    rules: strings(p.rules),
-    watch: strings(p.watch),
+    rules: renamed(strings(p.rules)),
+    watch: renamed(strings(p.watch)),
     goal: goals.includes(p.goal as Profile['goal']) ? (p.goal as Profile['goal']) : 'none',
     skin: strings(p.skin),
     avoidCustom: strings(p.avoidCustom).map((t) => t.toLowerCase().trim()).filter((t) => t.length >= 2 && t.length <= 40).slice(0, 20),
@@ -218,3 +226,14 @@ export function loadAlerts(): Alert[] {
   return list.filter((a): a is Alert => !!a && typeof a.id === 'string' && typeof a.key === 'string' && typeof a.text === 'string' && (a.kind === 'recall' || a.kind === 'recipe'));
 }
 export const saveAlerts = (alerts: Alert[]) => write(KEYS.alerts, alerts.slice(0, 50));
+
+/** Rewrites profiles saved under the old option names, once, so the old names are gone from the device. */
+export function migrateRenamedOptions(): void {
+  const stale = (raw: string | null) => !!raw && Object.keys(RENAMED_OPTIONS).some((old) => raw.includes(`"${old}"`));
+  try {
+    if (stale(localStorage.getItem(KEYS.profile))) saveProfile(loadProfile());
+    if (stale(localStorage.getItem(KEYS.family))) saveFamily(loadFamily());
+  } catch {
+    // Storage blocked: the profiles are still read correctly, just not rewritten.
+  }
+}

@@ -16,18 +16,18 @@ test('first run: welcome → profile → home', async ({ page }, info) => {
 
   await page.locator('.opt', { hasText: 'Peanuts' }).click();
   await page.locator('.opt', { hasText: 'Halal' }).click();
-  await page.locator('.opt', { hasText: 'Diabetes' }).click();
+  await page.locator('.opt', { hasText: 'Watch sugar closely' }).click();
   await page.locator('form[data-form="profile"] button[type=submit]').click();
 
   // The home screen names who is being scanned for, and shows what is set for them.
   await expect(page.locator('.pill')).toHaveText(['You']);
-  await expect(page.locator('.peek')).toContainText('peanut allergy · halal · diabetes');
+  await expect(page.locator('.peek')).toContainText('peanut allergy · halal · watch sugar closely');
   await expect(page.locator('.nav')).toBeVisible();
   await audit(page, info, '03-home-first-time');
 
   // The profile really was saved.
   await page.reload();
-  await expect(page.locator('.peek')).toContainText('peanut allergy · halal · diabetes');
+  await expect(page.locator('.peek')).toContainText('peanut allergy · halal · watch sugar closely');
 });
 
 test('barcode → verdict → score, for each kind of answer', async ({ page }, info) => {
@@ -235,7 +235,7 @@ test('label photo with a key → verdict; key only goes to Google', async ({ pag
   await expect(page.locator('.ai')).toContainText('it can be wrong');
   expect(aiRequests).toHaveLength(1);
   expect(aiRequests[0]).toContain('Glucose syrup, sugar, pork gelatine');
-  expect(aiRequests[0]).not.toMatch(/halal|diabetes|allerg/i);
+  expect(aiRequests[0]).not.toMatch(/halal|diabetes|sugar-strict|watch sugar|allerg/i);
   await audit(page, info, '18-result-with-ai-explanation');
 
   // The same button on the "label photos are on" screen must work too (it once did nothing).
@@ -385,11 +385,11 @@ test('profiles: add, cancel, edit, pause, remove and undo, for people and pets',
   // Adding for real: a confirmation, and the person is on the list with what was set.
   await page.locator('[data-action="member-add"][data-kind="person"]').click();
   await page.locator('#member-name').fill('Dad');
-  await page.locator('.opt', { hasText: 'Diabetes' }).click();
+  await page.locator('.opt', { hasText: 'Watch sugar closely' }).click();
   await save();
   await expect(page.locator('.toast')).toContainText('Dad added');
   await expect(page.locator('.title')).toHaveText('Profiles');
-  await expect(page.locator('.who', { hasText: 'Dad' })).toContainText('diabetes');
+  await expect(page.locator('.who', { hasText: 'Dad' })).toContainText('watch sugar closely');
   expect((await stored()).map((m) => m.name)).toEqual(['Dad']);
 
   // A child shows their age on the list.
@@ -417,7 +417,7 @@ test('profiles: add, cancel, edit, pause, remove and undo, for people and pets',
   await audit(page, info, '43-profile-unsaved-question');
   await page.locator('.sheet button[data-id="save"]').click();
   await expect(page.locator('.toast')).toContainText('Papa saved');
-  await expect(page.locator('.who', { hasText: 'Papa' })).toContainText('diabetes');
+  await expect(page.locator('.who', { hasText: 'Papa' })).toContainText('watch sugar closely');
   expect((await stored()).map((m) => m.name)).toEqual(['Papa', 'Mia', 'Tom']);
 
   // Opening and closing without a change asks nothing. The phone's Back button returns to the list.
@@ -436,11 +436,11 @@ test('profiles: add, cancel, edit, pause, remove and undo, for people and pets',
   // Home: "Scanning for" names everyone.
   await expect(page.locator('.pill')).toHaveText([/^You$/, /^Papa$/, /^Mia\s*2–3$/, /^Tom\s*cat$/]);
   await page.locator('.pill', { hasText: 'Papa' }).click();
-  await expect(page.locator('.peek')).toContainText('diabetes');
+  await expect(page.locator('.peek')).toContainText('watch sugar closely');
   await expect(page.locator('.peek')).not.toContainText('halal');
   await audit(page, info, '44-home-scanning-for');
 
-  // Everyone is checked: Coca-Cola is flagged for Papa's diabetes.
+  // Everyone is checked: Coca-Cola is flagged for Papa's sugar watch.
   await lookup(page, '5449000000996');
   await expect(page.locator('.fam__row', { hasText: 'Papa' })).toContainText('Not ideal');
   await expect(page.locator('.paused-note')).toHaveCount(0);

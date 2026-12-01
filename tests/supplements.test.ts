@@ -76,10 +76,10 @@ describe('dose check', () => {
 
   it('too much preformed vitamin A in pregnancy is NOT SAFE; beta-carotene does not count', () => {
     const retinol = supp({ facts: [{ name: 'Vitamin A (as retinyl palmitate)', amount: 5000, unit: 'mcg' }] });
-    expect(computeSupplementVerdict(retinol, profile({ rules: ['pregnancy'] })).level).toBe('not-safe');
+    expect(computeSupplementVerdict(retinol, profile({ rules: ['alcohol-caffeine'] })).level).toBe('not-safe');
     expect(computeSupplementVerdict(retinol, profile()).level).toBe('caution');
     const carotene = supp({ facts: [{ name: 'Vitamin A (as beta-carotene)', amount: 5000, unit: 'mcg' }] });
-    expect(computeSupplementVerdict(carotene, profile({ rules: ['pregnancy'] })).level).toBe('safe');
+    expect(computeSupplementVerdict(carotene, profile({ rules: ['alcohol-caffeine'] })).level).toBe('safe');
   });
 
   it('adds doses up across several bottles: each is fine, together they pass the limit', () => {

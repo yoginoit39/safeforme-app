@@ -37,7 +37,7 @@ describe('why: summary of what is in a product', () => {
   });
 
   it('makes it personal: links sugar to the sugar watch', () => {
-    const w = why(cola, profile({ watch: ['diabetes'] }));
+    const w = why(cola, profile({ watch: ['sugar-strict'] }));
     expect(w.insights.find((i) => /sugar/i.test(i.title))!.detail).toMatch(/your sugar watch/);
   });
 

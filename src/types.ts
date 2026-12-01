@@ -1,7 +1,7 @@
 export type Profile = {
   allergies: string[]; // 'peanuts' | 'tree-nuts' | 'milk' | 'egg' | 'soy' | 'gluten' | 'fish' | 'shellfish' | 'sesame'
-  rules: string[]; // 'halal' | 'kosher' | 'vegan' | 'vegetarian' | 'pregnancy' | 'celiac' | 'lactose'
-  watch: string[]; // 'diabetes' | 'low-salt' | 'low-sugar' | 'cholesterol' | 'low-carb' | avoid list: 'no-palm-oil' | 'no-sweeteners' | 'no-added-sugar' | 'no-additives' | 'no-caffeine'
+  rules: string[]; // 'halal' | 'kosher' | 'vegan' | 'vegetarian' | 'alcohol-caffeine' | 'celiac' | 'lactose'
+  watch: string[]; // 'sugar-strict' | 'low-salt' | 'low-sugar' | 'cholesterol' | 'low-carb' | avoid list: 'no-palm-oil' | 'no-sweeteners' | 'no-added-sugar' | 'no-additives' | 'no-caffeine'
   goal: 'none' | 'lose-weight' | 'build-muscle' | 'eat-cleaner';
   /** Ingredients the user typed in to avoid, e.g. 'sucralose'. Lower-case. */
   avoidCustom?: string[];

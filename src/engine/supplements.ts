@@ -155,7 +155,7 @@ export function supplementNotes(p: ProductData, profile: Profile): SupplementNot
   const s = p.supplement;
   const text = `${p.ingredientsText ?? ''} ${(s?.facts ?? []).map((f) => f.name).join(', ')}`.toLowerCase();
   const out: SupplementNote[] = [];
-  const pregnant = profile.rules.includes('pregnancy');
+  const pregnant = profile.rules.includes('alcohol-caffeine');
 
   if (s?.blends.length) {
     out.push({
@@ -240,9 +240,9 @@ export function computeSupplementVerdict(product: ProductData, profile: Profile,
   const base = computeVerdict({ ...product, nutriments: undefined }, profile);
   if (base.level === 'not-safe') return base;
 
-  const pregnant = profile.rules.includes('pregnancy');
+  const pregnant = profile.rules.includes('alcohol-caffeine');
   const over = dailyTotals(product.supplement ? [product.supplement] : [], band, pregnant).filter((d) => d.share > 1);
-  const who = band === 'adult' ? (pregnant ? 'in pregnancy' : 'for adults') : `for ages ${band === '9-18' ? '9–18' : '4–8'}`;
+  const who = band === 'adult' ? (pregnant ? 'in pregnancy, the stricter limit your “Avoid alcohol, limit caffeine” setting uses' : 'for adults') : `for ages ${band === '9-18' ? '9–18' : '4–8'}`;
   const overReasons = over.map((d) => `${d.label}: ${doseText(d)} ${who}${d.note ? ` (${d.note})` : ''}.`);
 
   // Too much preformed vitamin A in pregnancy is a recognised cause of birth defects: not a "caution".

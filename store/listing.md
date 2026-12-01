@@ -13,7 +13,7 @@ What's in it, for YOU?
 
 Most scanners give everyone the same score. Greenlit gives you an answer made for you.
 
-Tell it once what to watch for — allergies, halal, kosher, vegan, vegetarian, pregnancy, diabetes, low salt, or a goal like losing weight. Then scan any barcode, or search by name, and get two answers in a second:
+Tell it once what to watch for — allergies, halal, kosher, vegan, vegetarian, watching sugar, avoiding alcohol and caffeine, low salt, or a goal like losing weight. Then scan any barcode, or search by name, and get two answers in a second:
 
 • A clear answer in plain words: Fits your profile, Not ideal, Not for you, or Check the label — with the exact reason and its source.
 • For food, a personal score from 0 to 100 showing how it fits your needs, with every point explained.
@@ -34,7 +34,7 @@ UNDERSTAND WHAT YOU'RE EATING
 • Ingredients to know about: additives that regulators such as the FDA and WHO have acted on, with the source named.
 
 MADE FOR MORE NEEDS
-Allergies (peanuts, tree nuts, milk, egg, soy, wheat/gluten, fish, shellfish, sesame, celery, mustard, lupin, sulfites), celiac, lactose intolerance, halal, kosher, vegan, vegetarian, pregnancy, diabetes, low salt, cholesterol, low carb — plus an avoid list for palm oil, added sugar, sweeteners, additives and caffeine.
+Allergies (peanuts, tree nuts, milk, egg, soy, wheat/gluten, fish, shellfish, sesame, celery, mustard, lupin, sulfites), celiac, lactose intolerance, halal, kosher, vegan, vegetarian, watching sugar, avoiding alcohol and caffeine, low salt, cholesterol, low carb — plus an avoid list for palm oil, added sugar, sweeteners, additives and caffeine.
 
 WHY IT'S DIFFERENT
 • Personal, not generic. The same product can be fine for one person and wrong for another.
