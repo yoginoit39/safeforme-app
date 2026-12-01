@@ -424,7 +424,7 @@ async function lookup(raw: string, kind?: ProductKind) {
       text:
         e instanceof LookupError && e.kind === 'busy'
           ? 'The product database is busy right now. Wait a few seconds and try again — or try the offline demo products below.'
-          : 'Can’t reach Open Food Facts right now. Check your connection, or try the offline demo products below.',
+          : 'Couldn’t reach the product databases just now, so this product may still be in them. Check your connection and try again — or try the offline demo products below.',
     };
     render();
   }

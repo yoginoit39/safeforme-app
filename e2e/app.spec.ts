@@ -122,7 +122,7 @@ test('messages: not found, offline, bad input, no key', async ({ page }, info) =
   await audit(page, info, '14-not-found');
 
   await lookup(page, '4040404040404');
-  await expect(page.locator('.notice')).toContainText('Can’t reach Open Food Facts');
+  await expect(page.locator('.notice')).toContainText('Couldn’t reach the product databases');
   await audit(page, info, '15-offline-error');
 
   await lookup(page, '12');

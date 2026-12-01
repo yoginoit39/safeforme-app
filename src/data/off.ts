@@ -193,14 +193,21 @@ async function translate(ingredients: unknown, kind: ProductKind, to: string): P
 
 /**
  * Not a food in Open Food Facts: ask the cosmetics and pet food databases together,
- * then the US government's branded food database. A failure in any of these extra
- * sources counts as "not there" rather than an error, since the main lookup worked.
+ * then the US government's databases. A product found anywhere is the answer. But when the
+ * cosmetics or pet food database could not be reached and nothing else knew the product,
+ * that is "could not reach", not "not in the database": the product may well be there.
  */
 async function lookupElsewhere(barcode: string): Promise<LookupResult> {
   const miss: LookupResult = { status: 'not-found' };
+  let failed: LookupError | null = null;
+  const unreachable = (e: unknown): LookupResult => {
+    const error = e instanceof LookupError ? e : new LookupError('network');
+    if (!failed || error.kind === 'network') failed = error;
+    return miss;
+  };
   const [beauty, pet] = await Promise.all([
-    request(barcode, 'beauty').catch(() => miss),
-    request(barcode, 'petfood').catch(() => miss),
+    request(barcode, 'beauty').catch(unreachable),
+    request(barcode, 'petfood').catch(unreachable),
   ]);
   if (beauty.status === 'found') return beauty;
   if (pet.status === 'found') return pet;
@@ -208,7 +215,9 @@ async function lookupElsewhere(barcode: string): Promise<LookupResult> {
   const dsld = await lookupDsld(barcode).catch(() => null);
   if (dsld) return { status: 'found', product: dsld };
   const usda = await lookupUsda(barcode).catch(() => null);
-  return usda ? { status: 'found', product: usda } : miss;
+  if (usda) return { status: 'found', product: usda };
+  if (failed) throw failed;
+  return miss;
 }
 
 /**
