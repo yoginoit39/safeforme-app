@@ -10,8 +10,10 @@ export const HISTORY_FILTERS: [HistoryFilter, string][] = [
   ['all', 'All'], ['clear', 'Nothing flagged'], ['flagged', 'Flagged'], ['unknown', 'Check label'],
 ];
 
-export function matchesFilter(level: Verdict['level'], filter: HistoryFilter): boolean {
+/** `level` is null for a product that gets no verdict (a medicine): it shows under "All" only. */
+export function matchesFilter(level: Verdict['level'] | null, filter: HistoryFilter): boolean {
   if (filter === 'all') return true;
+  if (level === null) return false;
   if (filter === 'clear') return level === 'safe';
   if (filter === 'flagged') return level === 'not-safe' || level === 'caution';
   return level === 'unknown';

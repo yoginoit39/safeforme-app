@@ -1,9 +1,9 @@
-import type { ProductKind } from '../types';
+import type { OffKind } from './off';
 import { HOSTS } from './off';
 
 /** Search by product name across the food, cosmetics and pet food databases. Free, no key. */
 
-export type SearchHit = { barcode: string; name: string; brand?: string; imageUrl?: string; kind: ProductKind; lang?: string };
+export type SearchHit = { barcode: string; name: string; brand?: string; imageUrl?: string; kind: OffKind; lang?: string };
 
 const TIMEOUT_MS = 12_000;
 const first = (v: unknown): string | undefined => {
@@ -11,7 +11,7 @@ const first = (v: unknown): string | undefined => {
   return typeof s === 'string' && s.trim() ? s.trim().replace(/^[a-z]{2}:/, '') : undefined;
 };
 
-function toHit(p: Record<string, any>, kind: ProductKind, lang: string): SearchHit | null {
+function toHit(p: Record<string, any>, kind: OffKind, lang: string): SearchHit | null {
   const barcode = typeof p?.code === 'string' ? p.code : '';
   const pick = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   const local = pick(p?.[`product_name_${lang}`]);
@@ -41,7 +41,7 @@ async function searchFood(q: string, lang: string, signal: AbortSignal): Promise
   return inLangFirst(hits, lang, 12);
 }
 
-async function searchClassic(q: string, kind: ProductKind, lang: string, signal: AbortSignal): Promise<SearchHit[]> {
+async function searchClassic(q: string, kind: OffKind, lang: string, signal: AbortSignal): Promise<SearchHit[]> {
   const url = `${HOSTS[kind]}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=24&fields=${fields(lang)}`;
   const json = await getJson(url, signal);
   const hits = (Array.isArray(json?.products) ? json.products : []).map((p: any) => toHit(p, kind, lang)).filter(Boolean) as SearchHit[];

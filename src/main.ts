@@ -14,7 +14,7 @@ import { computePetVerdict, petFoodSpecies, type Species } from './engine/pets';
 import { bandFor, computeScore, fmt } from './engine/score';
 import { explain, type Explanation } from './engine/explain';
 import { DEMO_EMOJI, DEMO_PRODUCTS, SAMPLE_BARCODES } from './data/demo';
-import { LookupError, lookupBarcode, lookupIn, setLookupLang } from './data/off';
+import { LookupError, lookupBarcode, lookupIn, setLookupLang, type OffKind } from './data/off';
 import { cutoutFor, type Cutout } from './cutout';
 import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
@@ -85,14 +85,16 @@ const SOURCE_CREDIT: Partial<Record<ProductData['source'], string>> = {
   openpetfoodfacts: `Product data: ${link('https://world.openpetfoodfacts.org', 'Open Pet Food Facts')} (ODbL)`,
   usda: `Product data: ${link('https://fdc.nal.usda.gov', 'USDA FoodData Central')} (US government, public domain)`,
   dsld: `Label data: ${link('https://dsld.od.nih.gov', 'NIH Dietary Supplement Label Database')} (US government, public domain)`,
+  openfda: `Label data: ${link('https://open.fda.gov/apis/drug/label/', 'openFDA drug labeling')}, from the US Food and Drug Administration (public domain). The FDA does not endorse this app.`,
 };
 const KIND_DISCLAIMER: Record<ProductKind, string> = {
   food: DISCLAIMER,
   beauty: 'Not medical advice. Ingredient data can be incomplete or wrong, and formulas change. Always check the physical label, and patch-test a new product first.',
   petfood: 'Not veterinary advice. Product data can be incomplete or wrong. Always check the physical label, and ask your vet about your pet’s diet.',
+  medicine: 'Not medical advice. Greenlit shows text from the medicine’s FDA label and nothing else. It does not say whether a medicine is right for you, how much to take, or whether it can be taken with other medicines. Label data can be out of date or incomplete: the pack in your hand is the authority. Ask a pharmacist or doctor.',
   supplement: 'Not medical advice. Supplements are not tested by regulators before they are sold, and Greenlit cannot tell whether one works or what a lab would find in it. Label data can be incomplete or wrong. Ask a doctor or pharmacist, especially if you take medicines, are pregnant, or are giving it to a child.',
 };
-const KIND_LABEL: Record<ProductKind, string> = { food: 'Food', beauty: 'Cosmetics', petfood: 'Pet food', supplement: 'Supplement' };
+const KIND_LABEL: Record<ProductKind, string> = { food: 'Food', beauty: 'Cosmetics', petfood: 'Pet food', supplement: 'Supplement', medicine: 'Medicine' };
 const AGE_OPTS: [string, string][] = [['adult', 'Adult'], ['9-18', 'Age 9–18'], ['4-8', 'Age 4–8'], ['2-3', 'Age 2–3'], ['1', 'Age 1'], ['under1', 'Under 1']];
 
 const ALLERGY_OPTS: [string, string][] = [
@@ -302,6 +304,8 @@ function petFoodVerdict(p: ProductData): Verdict {
 
 /** The headline verdict for a product: the user's own, or their pets' for pet food. */
 function mainVerdict(p: ProductData): Verdict {
+  // A medicine gets no verdict at all: Greenlit only shows what its label says.
+  if (kindOf(p) === 'medicine') return { level: 'unknown', reasons: [], warnings: [] };
   return kindOf(p) === 'petfood' ? petFoodVerdict(p) : verdictForPerson(p, profile);
 }
 
@@ -346,7 +350,8 @@ function openResult(product: ProductData, fresh: boolean) {
   if (ai?.product !== product) ai = null;
   current = product;
   if (fresh) {
-    const level = mainVerdict(product).level;
+    // A medicine has no verdict, so it gets the plain "found it" cue.
+    const level = kindOf(product) === 'medicine' ? 'safe' : mainVerdict(product).level;
     addHistory(product);
     recordScan(level === 'not-safe');
     // A physical cue for the verdict: native haptics in the store apps, vibration in browsers that have it.
@@ -388,7 +393,7 @@ async function runSearch(query: string) {
 }
 
 /** `kind` is set when the product was picked from a name search, so only that database is asked. */
-async function lookup(raw: string, kind?: ProductKind) {
+async function lookup(raw: string, kind?: OffKind) {
   const barcode = raw.replace(/\D/g, '');
   if (barcode.length < 6 || barcode.length > 14) {
     notice = { kind: 'error', text: 'That doesn’t look like a barcode. Type the 8–13 digits printed under the bars, or type a product name.' };
@@ -425,6 +430,9 @@ async function lookup(raw: string, kind?: ProductKind) {
     busy = null;
     if (result.status === 'found') {
       openResult(result.product, true);
+    } else if (result.prescription) {
+      notice = { kind: 'info', text: `Barcode ${barcode} is listed by the FDA as a prescription medicine. Greenlit only shows over-the-counter medicines. Your pharmacist can answer questions about it.` };
+      render();
     } else {
       notice = { kind: 'not-found', text: `Product not in the database (barcode ${barcode}).` };
       photoFor = barcode;
@@ -913,6 +921,17 @@ function welcomeView(): string {
 
 function histRow(e: HistoryEntry, index: number, action = 'history-open', when = timeAgo(e.time)): string {
   const kind = kindOf(e.product);
+  if (kind === 'medicine') {
+    // No verdict dot and no score for a medicine.
+    return `<button class="hist" data-action="${action}" data-index="${index}">
+      <span class="thumb"><b>${esc(e.product.name.charAt(0).toUpperCase())}</b></span>
+      <span class="hist__main">
+        <span class="hist__name">${esc(e.product.name)}</span>
+        <span class="hist__time">Medicine · label text only · ${esc(when)}</span>
+      </span>
+      <span class="hist__score">—</span>
+    </button>`;
+  }
   const verdict = mainVerdict(e.product);
   const score = kind === 'food' ? computeScore(e.product, profile) : null;
   const source =
@@ -1081,7 +1100,7 @@ function scanView(): string {
     : `<button class="btn btn--primary btn--scan" data-action="scan-start" ${busy ? 'disabled' : ''}>
         <span class="hero__art" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
         <span class="hero__title">Scan a<br />product</span>
-        <small>Food, cosmetics, supplements or pet food</small>
+        <small>Food, cosmetics, supplements, pet food or US medicines</small>
         <span class="hero__cta">${icon('scan')}Tap to scan</span>
       </button>`;
 
@@ -1582,11 +1601,63 @@ function beautyHtml(p: ProductData): string {
   </section>`;
 }
 
+/**
+ * A US over-the-counter medicine: what its FDA label says, and nothing more.
+ * No score, no verdict, no dose, no "right for you", no check against other medicines or the profile.
+ */
+function medicineView(p: ProductData): string {
+  const m = p.medicine;
+  const quote = (text: string) => `<blockquote class="labelquote">${esc(text)}</blockquote><p class="source">Quoted from the product’s FDA label${m?.labelDate ? `, version of ${esc(m.labelDate)}` : ''}.</p>`;
+  const actives = m?.actives.length
+    ? `<ul class="actives">${m.actives.map((a) => `<li><strong>${esc(a.name)}</strong>${a.strength ? `<span>${esc(a.strength)}</span>` : ''}</li>`).join('')}</ul>`
+    : '<p>The label record does not list the active ingredients separately. Read them on the pack.</p>';
+  const others = m?.others?.length
+    ? `<section class="card">
+        <h2>Same active ingredients, same strengths</h2>
+        <ul class="samemeds">${m.others.map((o) => `<li><strong>${esc(o.name)}</strong><small>${esc([o.maker, o.form + (o.sameForm ? '' : ' (a different form)')].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>
+        <p class="hint">Other over-the-counter products the FDA lists with exactly these active ingredients at exactly these strengths. This is a list, not a recommendation: the form, the inactive ingredients, the directions and the warnings can all differ. Ask a pharmacist before switching.</p>
+      </section>`
+    : '';
+  return `
+    <section class="medhead">
+      <span class="tag">Medicine · label text only</span>
+      <h1 class="medhead__name">${esc(p.name)}</h1>
+      ${p.brand ? `<p class="medhead__maker">${esc(p.brand)}</p>` : ''}
+      ${m?.form ? `<p class="medhead__maker">${esc(m.form)}</p>` : ''}
+    </section>
+    <div class="notice notice--warn mednote" role="note">
+      <strong>This screen shows label text only.</strong>
+      <span>Greenlit does not check a medicine against your profile, and does not say whether to take it, how much, or whether it goes with other medicines. Read the whole label on the pack and ask a pharmacist.</span>
+    </div>
+    <section class="card">
+      <h2>Active ingredients</h2>
+      ${actives}
+      ${m?.purpose ? `<h3 class="ing__title">What the label calls them</h3>${quote(m.purpose)}` : ''}
+    </section>
+    ${m?.uses ? `<section class="card"><h2>What the label says it is for</h2>${quote(m.uses)}</section>` : ''}
+    ${others}
+    <section class="card product">
+      <div>
+        <div class="product__name">${esc(p.name)}</div>
+        ${p.brand ? `<div class="product__brand">${esc(p.brand)}</div>` : ''}
+        ${p.barcode ? `<div class="product__code">Barcode ${esc(p.barcode)}</div>` : ''}
+        <span class="tag">Medicine</span>
+      </div>
+    </section>
+    <footer class="legal">
+      <p>${SOURCE_CREDIT.openfda}</p>
+      <p>Directions, doses and warnings are on the pack and are not repeated here on purpose: they must be read in full, from the pack you have. The full label is at ${link('https://dailymed.nlm.nih.gov/dailymed/', 'DailyMed')} (US National Library of Medicine).</p>
+      <p>${KIND_DISCLAIMER.medicine}</p>
+    </footer>
+    <div class="actionbar"><button class="btn btn--primary btn--big" data-action="scan-next">Scan next product</button></div>`;
+}
+
 function resultView(): string {
   const p = current;
   if (!p) return `<p class="empty">No result open.</p><button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
 
   const kind = kindOf(p);
+  if (kind === 'medicine') return medicineView(p);
   const verdict = mainVerdict(p);
   const allergy = kind !== 'petfood' && kind !== 'beauty' && allergyNeeds(profile).length > 0;
   const score = kind === 'food' ? computeScore(p, profile) : null;
@@ -1842,7 +1913,8 @@ function historyView(): string {
       <p class="empty">No scans yet. Your last 20 scans will appear here.</p>
       <button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
   }
-  const levels = entries.map((e) => mainVerdict(e.product).level);
+  // Medicines have no verdict, so they appear under "All" only.
+  const levels = entries.map((e) => (kindOf(e.product) === 'medicine' ? null : mainVerdict(e.product).level));
   const count = (f: HistoryFilter) => levels.filter((l) => matchesFilter(l, f)).length;
   const filters = HISTORY_FILTERS;
   const rows = entries
@@ -2094,7 +2166,7 @@ app.addEventListener('click', (ev) => {
       break;
     }
     case 'sample':
-      void lookup(el.dataset.barcode ?? '', el.dataset.kind as ProductKind | undefined);
+      void lookup(el.dataset.barcode ?? '', el.dataset.kind as OffKind | undefined);
       break;
     case 'demo':
       openResult(DEMO_PRODUCTS[Number(el.dataset.index)], true);
@@ -2103,7 +2175,7 @@ app.addEventListener('click', (ev) => {
       requestPhoto('camera', el.dataset.for ?? null);
       break;
     case 'search-open':
-      void lookup(el.dataset.barcode ?? '', el.dataset.kind as ProductKind);
+      void lookup(el.dataset.barcode ?? '', el.dataset.kind as OffKind);
       break;
     case 'search-name': {
       // A barcode that isn't listed tells us nothing about the product, so the name has to be typed.

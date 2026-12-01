@@ -2,6 +2,7 @@ import type { Nutriments, ProductData, ProductKind } from '../types';
 import { knownFromParse, parseIngredients, recognised } from '../ingredients';
 import { buildTranslation, idToEnglish, looksLikeIngredients, recognisedIds } from '../lang';
 import { lookupDsld } from './dsld';
+import { lookupMedicine } from './medicine';
 import { lookupUsda } from './usda';
 
 /**
@@ -9,7 +10,10 @@ import { lookupUsda } from './usda';
  * Open Food Facts and its sister databases for cosmetics and pet food share one API.
  */
 
-export const HOSTS: Record<ProductKind, string> = {
+/** The kinds of product the Open Food Facts family of databases holds. Medicines come from the FDA instead. */
+export type OffKind = Exclude<ProductKind, 'medicine'>;
+
+export const HOSTS: Record<OffKind, string> = {
   food: 'https://world.openfoodfacts.org',
   beauty: 'https://world.openbeautyfacts.org',
   petfood: 'https://world.openpetfoodfacts.org',
@@ -31,7 +35,8 @@ export function setLookupLang(code: string): void {
   cache.clear();
 }
 
-export type LookupResult = { status: 'found'; product: ProductData } | { status: 'not-found' };
+/** `prescription` marks a barcode the FDA lists as a prescription medicine, which Greenlit does not show. */
+export type LookupResult = { status: 'found'; product: ProductData } | { status: 'not-found'; prescription?: boolean };
 
 const cache = new Map<string, LookupResult>();
 
@@ -46,7 +51,7 @@ const stripPrefix = (tags: unknown): string[] =>
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
-export function mapOffProduct(barcode: string, p: Record<string, any>, kind: ProductKind = 'food', userLang = 'en'): ProductData {
+export function mapOffProduct(barcode: string, p: Record<string, any>, kind: OffKind = 'food', userLang = 'en'): ProductData {
   const raw = p.nutriments ?? {};
   const sodium = num(raw.sodium_100g);
   const nutriments: Nutriments = {
@@ -144,7 +149,7 @@ export class LookupError extends Error {
 const TIMEOUT_MS = 12_000;
 const inFlight = new Map<string, Promise<LookupResult>>();
 
-async function request(barcode: string, kind: ProductKind = 'food'): Promise<LookupResult> {
+async function request(barcode: string, kind: OffKind = 'food'): Promise<LookupResult> {
   const url = `${HOSTS[kind]}/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${fieldsFor(lang)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS); // never leave the user on a spinner
@@ -174,7 +179,7 @@ async function request(barcode: string, kind: ProductKind = 'food'): Promise<Loo
 }
 
 /** Asks the database for its own names of the recognised ingredients in the user's language. */
-async function translate(ingredients: unknown, kind: ProductKind, to: string): Promise<string | undefined> {
+async function translate(ingredients: unknown, kind: OffKind, to: string): Promise<string | undefined> {
   const { ids, total } = recognisedIds(ingredients);
   const known = [...new Set(ids.filter(Boolean))].slice(0, 60);
   if (!total || known.length / total < 0.7) return undefined; // not worth a request
@@ -216,6 +221,10 @@ async function lookupElsewhere(barcode: string): Promise<LookupResult> {
   if (dsld) return { status: 'found', product: dsld };
   const usda = await lookupUsda(barcode).catch(() => null);
   if (usda) return { status: 'found', product: usda };
+  // Last: a US over-the-counter medicine, from the FDA's label data.
+  const medicine = await lookupMedicine(barcode).catch(() => null);
+  if (medicine?.status === 'found') return medicine;
+  if (medicine?.status === 'prescription') return { status: 'not-found', prescription: true };
   if (failed) throw failed;
   return miss;
 }
@@ -245,7 +254,7 @@ export function fillFromUsda(product: ProductData, usda: ProductData): void {
 }
 
 /** Looks a product up in one named database: used when the user picked it from a name search. */
-export async function lookupIn(barcode: string, kind: ProductKind): Promise<LookupResult> {
+export async function lookupIn(barcode: string, kind: OffKind): Promise<LookupResult> {
   if (kind === 'food') return lookupBarcode(barcode);
   const key = `${kind}:${barcode}`;
   const cached = cache.get(key);
@@ -276,6 +285,11 @@ export function lookupBarcode(barcode: string): Promise<LookupResult> {
       // Open Food Facts knows the product but not what is in it: the US government database may.
       const usda = await lookupUsda(barcode).catch(() => null);
       if (usda?.ingredientsText) fillFromUsda(result.product, usda);
+      else {
+        // Some medicines are filed in the food database with nothing but a name. The FDA label says what they are.
+        const medicine = await lookupMedicine(barcode).catch(() => null);
+        if (medicine?.status === 'found') result = medicine;
+      }
     } else if (result.product.kind === 'supplement') {
       // Open Food Facts knows the ingredients; the US label database knows the amounts. Use both.
       const dsld = await lookupDsld(barcode).catch(() => null);

@@ -10,7 +10,31 @@ export type Profile = {
 };
 
 /** What kind of product this is. Decides which checks run. Missing means food. */
-export type ProductKind = 'food' | 'beauty' | 'petfood' | 'supplement';
+export type ProductKind = 'food' | 'beauty' | 'petfood' | 'supplement' | 'medicine';
+
+/**
+ * A US over-the-counter medicine, as its FDA label describes it. Label text only:
+ * no score, no dose advice, no interaction check, no verdict.
+ */
+export type MedicineInfo = {
+  /** Each active ingredient and how much of it, e.g. "650 mg in each caplet". */
+  actives: { name: string; strength: string }[];
+  /** The label's own "Active ingredient" line. */
+  activeText?: string;
+  /** The label's own "Purpose" line, e.g. "Pain reliever/fever reducer". */
+  purpose?: string;
+  /** The label's own "Uses" section. */
+  uses?: string;
+  /** e.g. "tablet, film coated". */
+  form?: string;
+  /** When this version of the label took effect (YYYY-MM-DD). */
+  labelDate?: string;
+  /** Internal: the active ingredients and strengths, for finding identical products. */
+  signature?: string;
+  ndc?: string;
+  /** Other over-the-counter products the FDA lists with the same active ingredients at the same strengths. */
+  others?: { name: string; maker: string; form: string; sameForm: boolean }[];
+};
 
 /** One row of a Supplement Facts panel, per serving. */
 export type SupplementFact = { name: string; amount: number; unit: string };
@@ -70,6 +94,7 @@ export type ProductData = {
   categories?: string[];
   kind?: ProductKind;
   supplement?: SupplementInfo;
+  medicine?: MedicineInfo;
   /** When the database's label information was last refreshed (ms since 1970). Recipes change. */
   dataDate?: number;
   /** Languages the ingredient text is available in, e.g. ['pl'] or ['fr', 'en']. */
@@ -102,7 +127,7 @@ export type ProductData = {
   readBy?: 'device';
   /** The ingredient list was filled in from another database because this entry had none. */
   ingredientsFrom?: 'usda';
-  source: 'openfoodfacts' | 'openbeautyfacts' | 'openpetfoodfacts' | 'usda' | 'dsld' | 'photo' | 'demo';
+  source: 'openfoodfacts' | 'openbeautyfacts' | 'openpetfoodfacts' | 'usda' | 'dsld' | 'openfda' | 'photo' | 'demo';
 };
 
 export type Verdict = {

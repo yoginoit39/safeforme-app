@@ -725,3 +725,69 @@ test('share: a result becomes a picture with nothing from the profile on it', as
 
   // The wording of the card, and that no profile can reach it, is covered by tests/share.test.ts.
 });
+
+/**
+ * Medicines: label text only. The hard limits are checked on the screen itself:
+ * no verdict, no score, no directions or doses, nothing from the profile, and "ask a pharmacist".
+ */
+test('medicine: an over-the-counter medicine shows label text only', async ({ page }, info) => {
+  await seed(page, { allergies: ['milk'], rules: ['pregnancy'], watch: ['diabetes'], goal: 'none' });
+  const label = (type: string, upc: string) => ({
+    effective_time: '20240130',
+    active_ingredient: ['Active ingredient (in each caplet) Acetaminophen 650 mg'],
+    purpose: ['Purpose Pain reliever/fever reducer'],
+    indications_and_usage: ['Uses temporarily relieves minor aches and pains due to: muscular aches backache temporarily reduces fever'],
+    dosage_and_administration: ['Directions adults: take 2 caplets every 8 hours with water'],
+    warnings: ['Liver warning: severe liver damage may occur'],
+    pregnancy_or_breast_feeding: ['If pregnant or breast-feeding, ask a health professional before use.'],
+    openfda: { brand_name: ['TYLENOL 8 HR MUSCLE ACHES AND PAIN'], manufacturer_name: ['Kenvue Brands LLC'], product_ndc: ['50580-576'], product_type: [type], substance_name: ['ACETAMINOPHEN'], upc: [upc] },
+  });
+  const ndc = (brand: string, maker: string, form: string, code: string) => ({ product_ndc: code, brand_name: brand, labeler_name: maker, product_type: 'HUMAN OTC DRUG', dosage_form: form, active_ingredients: [{ name: 'ACETAMINOPHEN', strength: '650 mg/1' }] });
+  await page.route('https://api.fda.gov/**', (route) => {
+    const url = decodeURIComponent(route.request().url());
+    if (url.includes('/drug/label.json') && url.includes('0300450297211')) return route.fulfill({ json: { results: [label('HUMAN OTC DRUG', '0300450297211')] } });
+    if (url.includes('/drug/label.json') && url.includes('0300450297228')) return route.fulfill({ json: { results: [label('HUMAN PRESCRIPTION DRUG', '0300450297228')] } });
+    if (url.includes('/drug/ndc.json') && url.includes('product_ndc:')) return route.fulfill({ json: { results: [ndc('TYLENOL 8 HR MUSCLE ACHES AND PAIN', 'Kenvue Brands LLC', 'TABLET, FILM COATED, EXTENDED RELEASE', '50580-576')] } });
+    if (url.includes('/drug/ndc.json')) return route.fulfill({ json: { results: [ndc('8 HR Muscle Aches and Pain', 'CVS Pharmacy', 'TABLET, EXTENDED RELEASE', '1-1'), ndc('Arthritis Pain Relief', 'Topco Associates LLC', 'TABLET, FILM COATED, EXTENDED RELEASE', '2-2')] } });
+    return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND' } } });
+  });
+  await open(page, info);
+
+  await lookup(page, '300450297211');
+  await expect(page.locator('.medhead__name')).toHaveText('Tylenol 8 Hr Muscle Aches And Pain');
+  await expect(page.locator('.medhead')).toContainText('label text only');
+  // Active ingredients in plain words, and the label's own words for what it is and is for.
+  await expect(page.locator('.actives')).toContainText('Acetaminophen');
+  await expect(page.locator('.actives')).toContainText('650 mg in each caplet');
+  await expect(page.locator('.labelquote').first()).toHaveText('Pain reliever/fever reducer');
+  await expect(page.locator('.labelquote').nth(1)).toContainText('temporarily relieves minor aches and pains');
+  await expect(page.locator('.view')).toContainText('Quoted from the product’s FDA label');
+  // Same active ingredients and strengths, as a list and not a recommendation.
+  await expect(page.locator('.samemeds li')).toHaveCount(2);
+  await expect(page.locator('.samemeds li').first()).toContainText('Arthritis Pain Relief');
+  await expect(page.locator('.samemeds li').nth(1)).toContainText('a different form');
+  await expect(page.locator('.view')).toContainText('not a recommendation');
+  // Every medicine screen says it is label text only and to ask a pharmacist.
+  await expect(page.locator('.mednote')).toContainText('label text only');
+  await expect(page.locator('.mednote')).toContainText('ask a pharmacist');
+  await expect(page.locator('.legal')).toContainText('Ask a pharmacist');
+  // The hard limits: no verdict, no score, no family check, no sharing of a "result", no alternatives.
+  for (const gone of ['.verdict', '#score-num', '.score__top', '.fam', '.active-profile', '[data-action="share"]', '[data-action="alts-load"]', '.recall']) await expect(page.locator(gone), gone).toHaveCount(0);
+  // No directions, doses, warnings or interaction text, and nothing about the user's profile.
+  const text = (await page.locator('.view').innerText()).toLowerCase();
+  for (const word of ['every 8 hours', 'take 2 caplets', 'liver', 'pregnan', 'diabet', 'milk', 'fits your profile', 'not for you', 'not ideal', 'nothing flagged', 'safe', 'recommended', 'healthier', '/100']) expect(text, word).not.toContain(word);
+  await audit(page, info, '70-medicine');
+
+  // In the history it has no verdict dot or score, and sits under "All" only.
+  await page.locator('.nav__item[data-view="history"]').click();
+  await expect(page.locator('.hist')).toContainText('Medicine · label text only');
+  await expect(page.locator('.hist .dot')).toHaveCount(0);
+  await expect(page.locator('[data-action="history-filter"]')).toHaveText([/^All 1$/, /^Nothing flagged 0$/, /^Flagged 0$/, /^Check label 0$/]);
+  await audit(page, info, '71-history-medicine');
+
+  // A prescription medicine is refused: nothing about it is shown.
+  await lookup(page, '300450297228');
+  await expect(page.locator('.notice')).toContainText('prescription medicine');
+  await expect(page.locator('.notice')).toContainText('only shows over-the-counter medicines');
+  await expect(page.locator('.medhead')).toHaveCount(0);
+});
