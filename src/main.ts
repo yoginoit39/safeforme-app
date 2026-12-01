@@ -161,8 +161,18 @@ type InstallEvent = Event & { prompt(): Promise<unknown> };
 let profile: Profile = loadProfile();
 /** Other people and pets the user shops for. */
 let family: Member[] = loadFamily();
-/** Whose profile the Profile screen is showing: 'me' or a family member's id. */
-let editing = 'me';
+/** Who the Profile screen has open for editing: 'me', a family member's id, or 'new'. Null shows the list of everyone. */
+let editing: string | null = null;
+/** A person or pet being added. Not stored until Save is pressed. */
+let draft: Member | null = null;
+/** Where to go back to after saving, when the profile was opened from a result. */
+let returnTo: View | null = null;
+/** People and pets switched off for this shop. Kept in memory only, so nobody stays switched off by accident. */
+const paused = new Set<string>();
+/** Whose details are open under "Scanning for" on the home screen. */
+let peek: string | null = null;
+/** The profile form as it was when opened, to tell whether anything was changed. */
+let formSnapshot = '';
 /** Results of the last search by name, shown under the search box. */
 let search: { query: string; hits: SearchHit[] } | null = null;
 /** Barcode a label photo is being taken for, so the result is remembered under it. */
@@ -178,6 +188,7 @@ let lang = loadLang();
 setLookupLang(lang);
 let view: View = loadFlags().onboarded || profileSummary(profile) || loadHistory().length ? 'scan' : 'welcome';
 let onboarding = view === 'welcome';
+if (onboarding) editing = 'me';
 let current: ProductData | null = null;
 let notice: Notice | null = null;
 let busy: string | null = null;
@@ -228,9 +239,30 @@ function profileSummary(p: Profile): string {
   return profileParts(p).join(' · ');
 }
 
+/** Everything set for a person, including cosmetics choices and their own avoid list. */
+function fullParts(p: Profile): string[] {
+  return [
+    ...profileParts(p),
+    ...(p.skin ?? []).map((k) => (k.startsWith('no-') ? `no ${labelOf(SKIN_AVOID_OPTS, k).toLowerCase()} in cosmetics` : labelOf(SKIN_OPTS, k).toLowerCase())),
+    ...(p.avoidCustom ?? []).map((t) => `no ${t}`),
+  ];
+}
+
 const kindOf = (p: ProductData): ProductKind => p.kind ?? 'food';
 const pets = () => family.filter((m) => m.kind !== 'person');
 const people = () => family.filter((m) => m.kind === 'person');
+/** Everyone a scan is checked for right now: people and pets that are not paused. */
+const activePeople = () => people().filter((m) => !paused.has(m.id));
+const activePets = () => pets().filter((m) => !paused.has(m.id));
+const ageNote = (m: Member) => (m.kind === 'person' && m.age && m.age !== 'adult' ? labelOf(AGE_OPTS, m.age) : '');
+/** One line saying what is set for a person or pet. */
+function memberSummary(m: Member): string {
+  if (m.kind !== 'person') return m.kind === 'cat' ? 'Cat' : 'Dog';
+  return [ageNote(m), ...fullParts(m.profile)].filter(Boolean).join(' · ');
+}
+/** The person or pet open in the editor: a stored one, or the one being added. Undefined means the user. */
+const editingMember = () => (editing === 'new' ? draft ?? undefined : family.find((m) => m.id === editing));
+const editorOpen = () => view === 'profile' && !onboarding && editing !== null;
 const WORST = { safe: 0, caution: 1, unknown: 2, 'not-safe': 3 } as const;
 
 /** The check for one person, for whatever kind of product this is. */
@@ -245,7 +277,7 @@ function verdictForPerson(p: ProductData, who: Profile, age: AgeBand = 'adult'):
 /** Pet food is judged for the user's pets (or for dogs and cats in general when none are set up). */
 function petFoodVerdict(p: ProductData): Verdict {
   const madeFor = petFoodSpecies(p);
-  const mine = pets();
+  const mine = activePets();
   const matching = madeFor ? mine.filter((m) => m.kind === madeFor) : mine;
   const targets: { label: string; species: Species }[] = (matching.length ? matching : mine).map((m) => ({ label: m.name, species: m.kind as Species }));
   if (!targets.length) {
@@ -555,7 +587,8 @@ async function askAi() {
   if (view === 'result' && current === product) render();
 }
 
-function saveProfileFromForm(form: HTMLFormElement) {
+/** Saves whatever the profile form holds. Returns false, and says why on the form, when it can't. */
+function saveProfileFromForm(form: HTMLFormElement): boolean {
   const data = new FormData(form);
   const next: Profile = {
     allergies: data.getAll('allergies').map(String),
@@ -565,59 +598,209 @@ function saveProfileFromForm(form: HTMLFormElement) {
     skin: data.getAll('skin').map(String),
     avoidCustom: [...new Set(String(data.get('avoidCustom') ?? '').toLowerCase().split(/[,;\n]/).map((t) => t.trim()).filter((t) => t.length >= 2 && t.length <= 40))].slice(0, 20),
   };
-  const member = family.find((m) => m.id === editing);
+  const member = onboarding ? undefined : editingMember();
   if (member) {
-    member.name = String(data.get('name') ?? '').trim().slice(0, 24) || member.name;
+    const name = String(data.get('name') ?? '').trim().slice(0, 24);
+    if (!name) {
+      const error = document.getElementById('name-error');
+      if (error) error.textContent = member.kind === 'person' ? 'Give this person a name, so you can tell results apart.' : 'Give your pet a name, so you can tell results apart.';
+      const input = document.getElementById('member-name') as HTMLInputElement | null;
+      input?.setAttribute('aria-invalid', 'true');
+      input?.focus();
+      input?.scrollIntoView({ block: 'center' });
+      return false;
+    }
+    const isNew = member === draft;
+    member.name = name;
     if (member.kind === 'person') {
       member.profile = next;
       const age = String(data.get('age') ?? 'adult');
       member.age = age === 'under1' || age === '1' || age === '2-3' || age === '4-8' || age === '9-18' ? age : undefined;
     }
     else member.kind = data.get('species') === 'cat' ? 'cat' : 'dog';
+    if (isNew) family = [...family, member];
     saveFamily(family);
-    notice = { kind: 'saved', text: `${member.name} saved on this device.` };
-    render();
-    return;
+    editing = null;
+    draft = null;
+    showToast(isNew ? `${name} added` : `${name} saved`);
+    return true;
   }
   profile = next;
   saveProfile(profile);
-  if (onboarding) {
+  editing = null;
+  if (!onboarding) showToast('Your profile saved');
+  return true;
+}
+
+/** Where the app goes after a successful save. */
+function afterProfileSave(wasOnboarding: boolean) {
+  if (wasOnboarding) {
     finishOnboarding();
     notice = { kind: 'saved', text: 'You’re set. Scan your first product — or tap a sample below.' };
     go('scan', true);
-  } else if (current) {
+  } else if (returnTo === 'result' && current) {
+    returnTo = null;
     animateScore = true;
-    go('result'); // re-scored with the new profile
+    go('result'); // re-checked with the new profile
   } else {
-    notice = { kind: 'saved', text: 'Profile saved on this device.' };
-    render();
+    render(); // the list of everyone, now showing what was saved
+    window.scrollTo(0, 0);
   }
 }
 
 function addMember(kind: Member['kind']) {
   if (family.length >= FAMILY_LIMIT) return;
-  const count = family.filter((m) => (m.kind === 'person') === (kind === 'person')).length + 1;
-  const member: Member = {
-    id: `m${Date.now().toString(36)}`,
-    name: kind === 'person' ? `Person ${count}` : count > 1 ? `Pet ${count}` : 'My pet',
-    kind,
-    profile: { allergies: [], rules: [], watch: [], goal: 'none', skin: [] },
-  };
-  family = [...family, member];
-  saveFamily(family);
-  editing = member.id;
+  // Nothing is stored yet: the person or pet exists only once Save is pressed.
+  draft = { id: `m${Date.now().toString(36)}`, name: '', kind, profile: { allergies: [], rules: [], watch: [], goal: 'none', skin: [] } };
+  editing = 'new';
   notice = null;
   render();
-  (document.getElementById('member-name') as HTMLInputElement | null)?.select();
+  window.scrollTo(0, 0);
+  (document.getElementById('member-name') as HTMLInputElement | null)?.focus();
 }
 
-function removeMember(id: string) {
-  const gone = family.find((m) => m.id === id);
+async function removeMember(id: string) {
+  const at = family.findIndex((m) => m.id === id);
+  const gone = family[at];
+  if (!gone) return;
+  const choice = await ask(`Remove ${gone.name}?`, `${gone.kind === 'person' ? 'Their profile' : 'This pet'} is deleted from this phone. Scans will no longer be checked for ${gone.name}.`, [
+    { id: 'remove', label: `Remove ${gone.name}`, style: 'danger' },
+    { id: 'cancel', label: 'Keep', style: 'ghost' },
+  ]);
+  if (choice !== 'remove') return;
   family = family.filter((m) => m.id !== id);
   saveFamily(family);
-  editing = 'me';
-  notice = gone ? { kind: 'saved', text: `${gone.name} removed.` } : null;
+  paused.delete(id);
+  if (peek === id) peek = null;
+  editing = null;
+  draft = null;
   render();
+  window.scrollTo(0, 0);
+  showToast(`${gone.name} removed`, () => {
+    if (family.some((m) => m.id === gone.id) || family.length >= FAMILY_LIMIT) return;
+    family = [...family.slice(0, at), gone, ...family.slice(at)];
+    saveFamily(family);
+    if (!editorOpen()) render(); // never redraw a form someone is typing in
+    showToast(`${gone.name} is back`);
+  });
+}
+
+const formState = (form: HTMLFormElement) => JSON.stringify([...new FormData(form).entries()]);
+const profileForm = () => app.querySelector<HTMLFormElement>('form[data-form="profile"]');
+/** Has the open profile been changed since it was opened? */
+function isDirty(): boolean {
+  const form = profileForm();
+  return editorOpen() && !!form && formState(form) !== formSnapshot;
+}
+
+/** Leaves the editor, asking first when there are changes that would be lost. */
+async function leaveEditor(then: () => void) {
+  const form = profileForm();
+  if (!form || !isDirty()) {
+    editing = null;
+    draft = null;
+    then();
+    return;
+  }
+  const member = editingMember();
+  const who = member ? (String(new FormData(form).get('name') ?? '').trim() || (member.kind === 'person' ? 'this person' : 'this pet')) : 'your profile';
+  const choice = await ask(`Save changes to ${who}?`, 'You changed this profile but haven’t saved it.', [
+    { id: 'save', label: 'Save', style: 'primary' },
+    { id: 'discard', label: 'Discard changes', style: 'ghost' },
+    { id: 'cancel', label: 'Keep editing', style: 'ghost' },
+  ]);
+  if (choice === 'save') {
+    if (saveProfileFromForm(form)) then();
+  } else if (choice === 'discard') {
+    editing = null;
+    draft = null;
+    then();
+  }
+}
+
+/** Switches a person or pet off, or back on, for this shop. */
+function togglePause(id: string) {
+  const m = family.find((x) => x.id === id);
+  if (!m) return;
+  if (paused.has(id)) paused.delete(id);
+  else paused.add(id);
+  redrawKeepingInput();
+  showToast(paused.has(id) ? `${m.name} paused: scans are not checked for ${m.kind === 'person' ? 'them' : 'this pet'}` : `${m.name} is being checked again`);
+}
+
+/** Redraws the home screen without losing what is typed in the search box. */
+function redrawKeepingInput() {
+  const typed = (document.getElementById('barcode-input') as HTMLInputElement | null)?.value ?? '';
+  render();
+  const input = document.getElementById('barcode-input') as HTMLInputElement | null;
+  if (input && typed) input.value = typed;
+}
+
+// ---------- messages that sit above the screen ----------
+
+const toastEl = document.createElement('div');
+toastEl.className = 'toast';
+toastEl.setAttribute('role', 'status');
+toastEl.setAttribute('aria-live', 'polite');
+toastEl.hidden = true;
+document.body.append(toastEl);
+let toastTimer = 0;
+let toastUndo: (() => void) | null = null;
+
+function hideToast() {
+  window.clearTimeout(toastTimer);
+  toastUndo = null;
+  toastEl.hidden = true;
+}
+
+/** A short confirmation that stays put whatever screen is drawn underneath. */
+function showToast(text: string, undo?: () => void) {
+  window.clearTimeout(toastTimer);
+  toastUndo = undo ?? null;
+  toastEl.innerHTML = `<span class="toast__icon">${icon('check')}</span><span class="toast__text">${esc(text)}</span>${undo ? '<button class="toast__undo" type="button">Undo</button>' : ''}`;
+  toastEl.hidden = false;
+  toastEl.classList.remove('is-in');
+  void toastEl.offsetWidth; // restart the entrance animation
+  toastEl.classList.add('is-in');
+  toastTimer = window.setTimeout(hideToast, undo ? 8000 : 3500);
+}
+
+toastEl.addEventListener('click', (ev) => {
+  if (!(ev.target as HTMLElement).closest('.toast__undo')) return;
+  const undo = toastUndo;
+  hideToast();
+  undo?.();
+});
+
+type Choice = { id: string; label: string; style: 'primary' | 'danger' | 'ghost' };
+/** Asks a question that needs an answer before anything is changed. Resolves to the chosen id, or 'cancel'. */
+function ask(title: string, text: string, choices: Choice[]): Promise<string> {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'sheet';
+    dialog.innerHTML = `<div class="sheet__body">
+      <h2>${esc(title)}</h2>
+      <p>${esc(text)}</p>
+      <div class="sheet__btns">${choices.map((c) => `<button type="button" class="btn btn--${c.style} btn--big" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>
+    </div>`;
+    document.body.append(dialog);
+    const done = (id: string) => {
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(id);
+    };
+    dialog.addEventListener('click', (ev) => {
+      const button = (ev.target as HTMLElement).closest<HTMLElement>('button[data-id]');
+      if (button) done(button.dataset.id ?? 'cancel');
+      else if (ev.target === dialog) done('cancel'); // a tap outside the box
+    });
+    dialog.addEventListener('cancel', (ev) => {
+      ev.preventDefault();
+      done('cancel');
+    });
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  });
 }
 
 // ---------- views ----------
@@ -747,8 +930,45 @@ function searchHtml(): string {
   </section>`;
 }
 
+/** Whose details are showing on the home screen. With nobody else to choose from, the user's own are simply shown. */
+function openPeek(): string | null {
+  if (peek === 'none') return null;
+  if (peek === 'me' || family.some((m) => m.id === peek)) return peek;
+  return family.length ? null : 'me';
+}
+
+/** Who every scan is checked for, by name. Tapping a name shows what is set for them. */
+function scanningForHtml(): string {
+  if (!family.length && !fullParts(profile).length) {
+    return `<p class="active-profile">No profile yet, so results aren’t personal. <button class="link" data-action="member-edit" data-id="me">Set yours up</button></p>`;
+  }
+  const everyone = [{ id: 'me', name: 'You', note: '' }, ...family.map((m) => ({ id: m.id, name: m.name, note: m.kind === 'person' ? ageNote(m).replace('Age ', '') : m.kind }))];
+  const open = openPeek();
+  const pills = everyone.map((e) => {
+    const off = paused.has(e.id);
+    return `<button type="button" class="pill ${off ? 'is-paused' : ''} ${open === e.id ? 'is-open' : ''}" data-action="peek" data-id="${esc(e.id)}" aria-expanded="${open === e.id}">${esc(e.name)}${e.note ? `<small>${esc(e.note)}</small>` : ''}${off ? '<small>paused</small>' : ''}</button>`;
+  }).join('');
+  let panel = '';
+  if (open) {
+    const m = family.find((x) => x.id === open);
+    const summary = m ? memberSummary(m) : fullParts(profile).join(' · ');
+    const off = !!m && paused.has(m.id);
+    panel = `<div class="peek">
+      <p><strong>${esc(m ? m.name : 'You')}</strong>${off ? ' · paused, not checked' : ''}</p>
+      <p class="peek__what">${summary ? esc(summary) : 'Nothing set yet, so nothing is flagged.'}</p>
+      <div class="row">
+        <button type="button" class="btn btn--small" data-action="member-edit" data-id="${esc(open)}">${summary ? 'Edit' : 'Set up'}</button>
+        ${m ? `<button type="button" class="btn btn--small btn--ghost" data-action="member-pause" data-id="${esc(m.id)}">${off ? 'Resume' : 'Pause for this shop'}</button>` : ''}
+      </div>
+    </div>`;
+  }
+  return `<section class="scanfor">
+    <div class="pills"><span class="pills__label">Scanning for</span>${pills}</div>
+    ${panel}
+  </section>`;
+}
+
 function scanView(): string {
-  const parts = profileParts(profile);
   const history = loadHistory();
   const stats = loadStats();
 
@@ -774,9 +994,7 @@ function scanView(): string {
         <span class="hero__cta">${icon('scan')}Tap to scan</span>
       </button>`;
 
-  const profileLine = parts.length
-    ? `<div class="pills"><span class="pills__label">Scanning for</span>${parts.map((p) => `<span class="pill">${esc(p)}</span>`).join('')}<button class="link pills__edit" data-action="nav" data-view="profile">Edit</button></div>`
-    : `<p class="active-profile">No profile yet, so results aren’t personal. <button class="link" data-action="nav" data-view="profile">Set yours up</button></p>`;
+  const profileLine = scanningForHtml();
 
   const statsCard = stats.scans
     ? `<section class="stats">
@@ -921,14 +1139,22 @@ function numberCell(label: string, value: number | undefined, unit = 'g'): strin
   return `<div class="num"><span class="num__value">${value === undefined ? '—' : `${esc(fmt(value))}${unit}`}</span><span class="num__label">${label}</span></div>`;
 }
 
+/** Says plainly who was left out of this check, so a paused person is never mistaken for a clean result. */
+function pausedNote(list: Member[]): string {
+  const off = list.filter((m) => paused.has(m.id));
+  if (!off.length) return '';
+  return `<p class="active-profile paused-note">Paused, not checked: <strong>${esc(off.map((m) => m.name).join(', '))}</strong>. <button class="link" data-action="resume-all">Resume</button></p>`;
+}
+
 /** One line per family member and pet: the same product, checked for each of them. */
 function familyHtml(p: ProductData): string {
   const kind = kindOf(p);
   if (kind === 'petfood') {
-    return pets().length ? '' : `<p class="active-profile">Checked for dogs and cats in general. <button class="link" data-action="nav" data-view="profile">Add your pet</button></p>`;
+    return pets().length ? pausedNote(pets()) : `<p class="active-profile">Checked for dogs and cats in general. <button class="link" data-action="nav" data-view="profile">Add your pet</button></p>`;
   }
+  const withPets = kind === 'food' || kind === 'supplement';
   const rows: string[] = [];
-  for (const m of people()) {
+  for (const m of activePeople()) {
     const v = verdictForPerson(p, m.profile, m.age ?? 'adult');
     const clean = v.level === 'safe' && kind !== 'beauty' && allergyNeeds(m.profile).length > 0;
     const young = isUnder4(m.age ?? 'adult') && kind === 'food' && v.level === 'safe' && !isInfantFormula(p);
@@ -937,20 +1163,22 @@ function familyHtml(p: ProductData): string {
     // For the youngest, a clean result still can't see texture: say so rather than show a bare green dot.
     rows.push(famRow(m.name, v.level, ageOnly ? 'Not for this age' : clean ? 'No allergens found' : VERDICT_SHORT[v.level], young ? `${v.reasons[0]} Not checked for choking risk: whole nuts and hard pieces are not for under-fives (NHS).` : v.reasons[0]));
   }
-  if (kind === 'food' || kind === 'supplement') {
-    for (const m of pets()) {
+  if (withPets) {
+    for (const m of activePets()) {
       const v = computePetVerdict(p, m.kind as Species);
       const status = v.level === 'not-safe' ? 'Not suitable' : p.ingredientsText ? 'No toxins found' : 'Check label';
       rows.push(famRow(`${m.name} (${m.kind})`, v.level, status, v.reasons[0]));
     }
   }
+  const note = pausedNote(withPets ? family : people());
   if (!rows.length) {
-    return family.length ? '' : `<p class="active-profile fam-hint">Shopping for others too? <button class="link" data-action="nav" data-view="profile">Add family or pets</button></p>`;
+    return family.length ? note : `<p class="active-profile fam-hint">Shopping for others too? <button class="link" data-action="nav" data-view="profile">Add family or pets</button></p>`;
   }
   return `<section class="card fam">
-    <h2>${pets().length && (kind === 'food' || kind === 'supplement') ? 'Family &amp; pets' : 'Family'}</h2>
+    <h2>${activePets().length && withPets ? 'Family &amp; pets' : 'Family'}</h2>
     <ul class="fam__list">${rows.join('')}</ul>
-  </section>`;
+  </section>
+  ${note}`;
 }
 
 function famRow(name: string, level: Verdict['level'], status: string, reason: string): string {
@@ -1009,13 +1237,13 @@ function chipTone(p: ProductData, name: string): '' | 'warn' | 'danger' {
   const one: ProductData = { name: '', allergens: [], traces: [], labels: [], ingredientsText: name, kind: p.kind, source: p.source };
   const kind = kindOf(p);
   if (kind === 'petfood') {
-    const species: Species[] = pets().length ? [...new Set(pets().map((m) => m.kind as Species))] : ['dog', 'cat'];
+    const species: Species[] = activePets().length ? [...new Set(activePets().map((m) => m.kind as Species))] : ['dog', 'cat'];
     return species.some((sp) => computePetVerdict(one, sp).level === 'not-safe') ? 'danger' : '';
   }
   if (kind === 'beauty' && beautyFlags(one).some((f) => f.severity === 'danger')) return 'danger';
-  const levels = [profile, ...people().map((m) => m.profile)].map((who) => verdictForPerson(one, who).level);
+  const levels = [profile, ...activePeople().map((m) => m.profile)].map((who) => verdictForPerson(one, who).level);
   if (levels.includes('not-safe')) return 'danger';
-  if (kind === 'food' && pets().some((m) => computePetVerdict({ ...one, kind: 'food' }, m.kind as Species).level === 'not-safe')) return 'danger';
+  if (kind === 'food' && activePets().some((m) => computePetVerdict({ ...one, kind: 'food' }, m.kind as Species).level === 'not-safe')) return 'danger';
   return levels.includes('caution') ? 'warn' : '';
 }
 
@@ -1120,7 +1348,7 @@ function doseRow(d: ReturnType<typeof dailyTotals>[number]): string {
 function goodAlternatives(p: ProductData, candidates: ProductData[]): Alt[] {
   return pickAlternatives(p, candidates, {
     scoreOf: (c) => computeScore(c, profile)?.value,
-    passes: (c) => verdictForPerson(c, profile).level === 'safe' && !people().some((m) => verdictForPerson(c, m.profile, m.age ?? 'adult').level === 'not-safe'),
+    passes: (c) => verdictForPerson(c, profile).level === 'safe' && !activePeople().some((m) => verdictForPerson(c, m.profile, m.age ?? 'adult').level === 'not-safe'),
   });
 }
 
@@ -1160,7 +1388,7 @@ function alternativesHtml(p: ProductData, verdict: Verdict, score: number | null
   }
   if (!mine.items.length) return `<section class="card alts">${head}<p>Nothing to show for this shelf.</p><p class="hint">Greenlit only lists a well-known product of the same kind when it can point to a number that differs. It would rather show nothing than something that makes no sense.</p></section>`;
   return `<section class="card alts">${head}
-    <p class="hint">Same kind of product, sold in your country, each passing your profile${people().length ? ' and your family’s' : ''}. The line under each name is a fact from its label, not a recommendation.</p>
+    <p class="hint">Same kind of product, sold in your country, each passing your profile${activePeople().length ? ' and your family’s' : ''}. The line under each name is a fact from its label, not a recommendation.</p>
     <ul class="alts__list">${mine.items.map((a) => `
       <li><button class="alt" data-action="alt-open" data-barcode="${esc(a.product.barcode ?? '')}">
         <span class="thumb">${a.product.imageUrl ? `<img src="${esc(a.product.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<b>${esc(a.product.name.charAt(0).toUpperCase())}</b>`}</span>
@@ -1295,7 +1523,7 @@ function resultView(): string {
 
   const checkedFor =
     kind === 'petfood' ? ''
-    : `<p class="active-profile">${summary ? `Checked for: <strong>${esc(summary)}</strong>` : 'No profile set — this is a generic check. <button class="link" data-action="nav" data-view="profile">Set up your profile</button>'}</p>`;
+    : `<p class="active-profile">${summary ? `Checked for: <strong>${esc(summary)}</strong>` : 'No profile set — this is a generic check. <button class="link" data-action="member-edit" data-id="me">Set up your profile</button>'}</p>`;
 
   const formula = kind === 'food' && isInfantFormula(p);
   const formulaCards = !formula ? '' : `
@@ -1377,31 +1605,53 @@ function check(name: string, value: string, label: string, hint: string | undefi
   </label>`;
 }
 
-/** Who the Profile screen can show: the user, then people, then pets as their own group. */
-function memberChips(): string {
-  const chip = (id: string, label: string) =>
-    `<button type="button" class="chip ${editing === id ? 'is-on' : ''}" data-action="member-select" data-id="${esc(id)}">${esc(label)}</button>`;
+/** One card per person or pet: who they are and what is set, so a saved profile can be seen at a glance. */
+function whoCard(id: string, name: string, summary: string, empty: string): string {
+  const off = paused.has(id);
+  return `<button type="button" class="who ${off ? 'is-paused' : ''}" data-action="member-select" data-id="${esc(id)}">
+    <span class="who__avatar" aria-hidden="true">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>
+    <span class="who__text">
+      <strong>${esc(name)}${off ? ' <span class="tag">Paused</span>' : ''}</strong>
+      <small class="${summary ? '' : 'who__empty'}">${esc(summary || empty)}</small>
+    </span>
+    <span class="who__go">Edit</span>
+  </button>`;
+}
+
+/** The Profile screen: everyone scans are checked for. */
+function profileListView(): string {
   const full = family.length >= FAMILY_LIMIT;
-  return `<section class="members">
-    <div class="members__group">
-      <span class="members__label">People</span>
-      <div class="chips">${chip('me', 'You')}${people().map((m) => chip(m.id, m.name)).join('')}${full ? '' : '<button type="button" class="chip chip--add" data-action="member-add" data-kind="person">+ Add person</button>'}</div>
-    </div>
-    <div class="members__group">
-      <span class="members__label">Pets</span>
-      <div class="chips">${pets().map((m) => chip(m.id, m.name)).join('')}${full ? '' : '<button type="button" class="chip chip--add" data-action="member-add" data-kind="dog">+ Add pet</button>'}</div>
-    </div>
-    ${full ? `<p class="hint">You can keep up to ${FAMILY_LIMIT} family members and pets.</p>` : ''}
-  </section>`;
+  return `
+    <h1 class="title">Profiles</h1>
+    <p class="sub">Every scan is checked for everyone here. Stored only on this phone.</p>
+    ${noticeHtml()}
+    <section class="members">
+      <div class="members__group">
+        <span class="members__label">People</span>
+        ${whoCard('me', 'You', fullParts(profile).join(' · '), 'Nothing set yet. Tap to set up.')}
+        ${people().map((m) => whoCard(m.id, m.name, memberSummary(m), 'Nothing set yet. Tap to set up.')).join('')}
+        ${full ? '' : '<button type="button" class="btn btn--secondary" data-action="member-add" data-kind="person">+ Add a person</button>'}
+      </div>
+      <div class="members__group">
+        <span class="members__label">Pets</span>
+        ${pets().map((m) => whoCard(m.id, m.name, memberSummary(m), '')).join('')}
+        ${full ? '' : '<button type="button" class="btn btn--secondary" data-action="member-add" data-kind="dog">+ Add a pet</button>'}
+      </div>
+      ${full ? `<p class="hint">You can keep up to ${FAMILY_LIMIT} family members and pets.</p>` : ''}
+    </section>`;
 }
 
 function profileView(): string {
-  const member = onboarding ? undefined : family.find((m) => m.id === editing);
+  if (!onboarding && editing === null) return profileListView();
+  const member = onboarding ? undefined : editingMember();
+  const isNew = !!member && member === draft;
   const who = member?.profile ?? profile;
   const skin = who.skin ?? [];
+  const back = onboarding ? '' : '<button type="button" class="link back" data-action="profile-back">‹ All profiles</button>';
   const nameField = member
     ? `<fieldset><legend>Name</legend>
-        <input id="member-name" name="name" maxlength="24" autocomplete="off" aria-label="Name" value="${esc(member.name)}" />
+        <input id="member-name" name="name" type="text" maxlength="24" autocomplete="off" aria-label="Name" aria-describedby="name-error" placeholder="${member.kind === 'person' ? 'e.g. Dad' : 'e.g. Rex'}" value="${esc(member.name)}" />
+        <p class="field-error" id="name-error" role="alert"></p>
       </fieldset>
       ${member.kind === 'person'
         ? `<fieldset><legend>Age</legend>
@@ -1410,16 +1660,17 @@ function profileView(): string {
           </fieldset>`
         : ''}`
     : '';
-  const removeButton = member
+  const removeButton = member && !isNew
     ? `<button class="btn btn--ghost" type="button" data-action="member-remove" data-id="${esc(member.id)}">Remove ${esc(member.name)}</button>`
     : '';
+  const saveLabel = (noun: string) => (isNew ? `Add ${noun}` : `Save ${esc(member?.name ?? '')}`);
 
   if (member && member.kind !== 'person') {
     return `
-      <h1 class="title">Your pets</h1>
+      ${back}
+      <h1 class="title">${isNew ? 'Add a pet' : `Edit ${esc(member.name)}`}</h1>
       <p class="sub">Every food you scan is checked for ingredients that are toxic to your pet. Stored only on this device.</p>
-      ${memberChips()}
-      <form data-form="profile">
+      <form data-form="profile" novalidate>
         ${nameField}
         <fieldset><legend>Animal</legend>
           <div class="opts opts--grid">${check('species', 'dog', 'Dog', undefined, member.kind === 'dog', 'radio')}${check('species', 'cat', 'Cat', undefined, member.kind === 'cat', 'radio')}</div>
@@ -1427,15 +1678,15 @@ function profileView(): string {
         <p class="hint">Checks for chocolate, xylitol, grapes and raisins, onion, garlic, alcohol, caffeine and more, using the ASPCA Animal Poison Control list. Not veterinary advice.</p>
         ${noticeHtml()}
         ${removeButton}
-        <div class="actionbar"><button class="btn btn--primary btn--big" type="submit">Save pet</button></div>
+        <div class="actionbar"><button class="btn btn--primary btn--big" type="submit" id="save-btn" data-noun="pet" data-new="${isNew}">${saveLabel('pet')}</button></div>
       </form>`;
   }
 
   return `
-    <h1 class="title">${onboarding ? 'What should we watch for?' : member ? 'Family profile' : 'Your profile'}</h1>
+    ${back}
+    <h1 class="title">${onboarding ? 'What should we watch for?' : !member ? 'Your profile' : isNew ? 'Add a person' : `Edit ${esc(member.name)}`}</h1>
     <p class="sub">${onboarding ? 'Tick anything that applies. You can change it any time.' : member ? 'Every scan is also checked for this person. Stored only on this device.' : 'Set once. Stored only on this device.'}</p>
-    ${onboarding ? '' : memberChips()}
-    <form data-form="profile">
+    <form data-form="profile" novalidate>
       ${nameField}
       <fieldset><legend>Allergies</legend>
         <div class="opts opts--grid">${ALLERGY_OPTS.map(([v, l]) => check('allergies', v, l, undefined, who.allergies.includes(v))).join('')}</div>
@@ -1462,7 +1713,7 @@ function profileView(): string {
       </fieldset>
       ${noticeHtml()}
       ${removeButton}
-      <div class="actionbar ${onboarding ? 'actionbar--bottom' : ''}"><button class="btn btn--primary btn--big" type="submit">${onboarding ? 'Save and start scanning' : member ? `Save ${esc(member.name)}` : 'Save profile'}</button></div>
+      <div class="actionbar ${onboarding ? 'actionbar--bottom' : ''}"><button class="btn btn--primary btn--big" type="submit" id="save-btn" data-noun="person" data-new="${isNew}">${onboarding ? 'Save and start scanning' : member ? saveLabel('person') : 'Save profile'}</button></div>
     </form>`;
 }
 
@@ -1630,6 +1881,8 @@ function render() {
       : ''}`;
   if (view === 'result') fillMeter(animateScore);
   animateScore = false;
+  const form = profileForm();
+  formSnapshot = form ? formState(form) : '';
   enhanceImages();
   checkRecall();
   syncScanner();
@@ -1644,8 +1897,45 @@ app.addEventListener('click', (ev) => {
   if (action !== 'delete-all' && deleteArmed) deleteArmed = false;
 
   switch (action) {
-    case 'nav':
-      go(el.dataset.view as View);
+    case 'nav': {
+      const next = el.dataset.view as View;
+      const from = view;
+      const open = () => {
+        if (next === 'profile') {
+          editing = null;
+          draft = null;
+          returnTo = from === 'result' ? 'result' : null;
+        }
+        go(next);
+      };
+      if (editorOpen()) void leaveEditor(open);
+      else open();
+      break;
+    }
+    case 'member-edit':
+      // Straight to one person's profile, from the home screen or a result.
+      editing = el.dataset.id ?? 'me';
+      draft = null;
+      returnTo = view === 'result' ? 'result' : null;
+      go('profile');
+      break;
+    case 'profile-back':
+      void leaveEditor(() => {
+        render();
+        window.scrollTo(0, 0);
+      });
+      break;
+    case 'peek':
+      peek = openPeek() === el.dataset.id ? 'none' : el.dataset.id ?? null;
+      redrawKeepingInput();
+      break;
+    case 'member-pause':
+      togglePause(el.dataset.id ?? '');
+      break;
+    case 'resume-all':
+      paused.clear();
+      render();
+      showToast('Everyone is being checked again');
       break;
     case 'onboard-start':
       go('profile');
@@ -1701,6 +1991,7 @@ app.addEventListener('click', (ev) => {
       break;
     case 'member-select':
       editing = el.dataset.id ?? 'me';
+      draft = null;
       notice = null;
       render();
       window.scrollTo(0, 0);
@@ -1709,7 +2000,7 @@ app.addEventListener('click', (ev) => {
       addMember(el.dataset.kind === 'person' ? 'person' : 'dog');
       break;
     case 'member-remove':
-      removeMember(el.dataset.id ?? '');
+      void removeMember(el.dataset.id ?? '');
       break;
     case 'alts-load':
       void loadAlternatives();
@@ -1787,7 +2078,11 @@ app.addEventListener('click', (ev) => {
         setLookupLang(lang);
         family = loadFamily();
         stack = loadStack();
-        editing = 'me';
+        editing = null;
+        draft = null;
+        paused.clear();
+        peek = null;
+        hideToast();
         search = null;
         current = null;
         deleteArmed = false;
@@ -1806,12 +2101,28 @@ app.addEventListener('submit', (ev) => {
     case 'barcode':
       submitQuery(String(new FormData(form).get('barcode') ?? ''));
       break;
-    case 'profile':
-      saveProfileFromForm(form);
+    case 'profile': {
+      const wasOnboarding = onboarding;
+      if (saveProfileFromForm(form)) afterProfileSave(wasOnboarding);
       break;
+    }
     case 'key':
       void saveAndTestKey(String(new FormData(form).get('key') ?? ''));
       break;
+  }
+});
+
+// The Save button names who is being saved, as the name is typed.
+app.addEventListener('input', (ev) => {
+  const input = ev.target as HTMLInputElement;
+  if (input.id !== 'member-name') return;
+  const button = document.getElementById('save-btn');
+  const name = input.value.trim();
+  if (button) button.textContent = button.dataset.new === 'true' ? `Add ${name || button.dataset.noun}` : `Save ${name}`.trim();
+  if (name) {
+    input.removeAttribute('aria-invalid');
+    const error = document.getElementById('name-error');
+    if (error) error.textContent = '';
   }
 });
 
@@ -1833,6 +2144,15 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('popstate', (ev) => {
   const target = (ev.state as { view?: View } | null)?.view ?? 'scan';
+  if (editorOpen()) {
+    // Back from one person's profile returns to the list of everyone, and never drops changes silently.
+    history.pushState({ view: 'profile' }, '');
+    void leaveEditor(() => {
+      render();
+      window.scrollTo(0, 0);
+    });
+    return;
+  }
   const allowed = (target !== 'welcome' || onboarding) && (target !== 'result' || current !== null);
   go(allowed ? target : 'scan', false, true);
 });

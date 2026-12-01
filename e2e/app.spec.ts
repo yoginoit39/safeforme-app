@@ -19,13 +19,15 @@ test('first run: welcome → profile → home', async ({ page }, info) => {
   await page.locator('.opt', { hasText: 'Diabetes' }).click();
   await page.locator('form[data-form="profile"] button[type=submit]').click();
 
-  await expect(page.locator('.pill')).toHaveText(['peanut allergy', 'halal', 'diabetes']);
+  // The home screen names who is being scanned for, and shows what is set for them.
+  await expect(page.locator('.pill')).toHaveText(['You']);
+  await expect(page.locator('.peek')).toContainText('peanut allergy · halal · diabetes');
   await expect(page.locator('.nav')).toBeVisible();
   await audit(page, info, '03-home-first-time');
 
   // The profile really was saved.
   await page.reload();
-  await expect(page.locator('.pill')).toHaveCount(3);
+  await expect(page.locator('.peek')).toContainText('peanut allergy · halal · diabetes');
 });
 
 test('barcode → verdict → score, for each kind of answer', async ({ page }, info) => {
@@ -250,20 +252,22 @@ test('family, pets, cosmetics, pet food and search by name', async ({ page }, in
   await page.locator('#member-name').fill('Aisha');
   await page.locator('.opt', { hasText: /^\s*Milk\s*$/ }).click();
   await page.locator('form[data-form="profile"] button[type=submit]').click();
-  await expect(page.locator('.notice')).toContainText('Aisha saved');
+  // Saving returns to the list, where the new person and what was set for them can be seen.
+  await expect(page.locator('.toast')).toContainText('Aisha added');
+  await expect(page.locator('.who', { hasText: 'Aisha' })).toContainText('milk allergy');
   await audit(page, info, '20-family-person');
 
   // Add a pet: its own group, its own short form.
   await page.locator('[data-action="member-add"][data-kind="dog"]').click();
   await page.locator('#member-name').fill('Rex');
   await page.locator('form[data-form="profile"] button[type=submit]').click();
-  await expect(page.locator('.members__group').nth(1)).toContainText('Rex');
+  await expect(page.locator('.members__group').nth(1).locator('.who')).toContainText('Rex');
   await audit(page, info, '21-family-pet');
 
   // It survives a reload.
   await page.reload();
   await page.locator('.nav__item[data-view="profile"]').click();
-  await expect(page.locator('.members .chip', { hasText: 'Aisha' })).toBeVisible();
+  await expect(page.locator('.who', { hasText: 'Aisha' })).toBeVisible();
 
   // One food scan, checked for everyone. Nutella has milk (Aisha) and cocoa (Rex), but no peanuts.
   await lookup(page, '3017620422003');
@@ -305,9 +309,184 @@ test('family, pets, cosmetics, pet food and search by name', async ({ page }, in
 
   // Removing a member works.
   await page.locator('.nav__item[data-view="profile"]').click();
-  await page.locator('.members .chip', { hasText: 'Rex' }).click();
+  await page.locator('.who', { hasText: 'Rex' }).click();
   await page.locator('[data-action="member-remove"]').click();
-  await expect(page.locator('.members .chip', { hasText: 'Rex' })).toHaveCount(0);
+  await page.locator('.sheet button[data-id="remove"]').click();
+  await expect(page.locator('.who', { hasText: 'Rex' })).toHaveCount(0);
+});
+
+/**
+ * Profiles must never leave the user guessing: was it saved, who is on the list, who is being scanned for.
+ * Every path is walked: add, cancel, a missing name, edit, leaving with changes, pause, remove and undo.
+ */
+test('profiles: add, cancel, edit, pause, remove and undo, for people and pets', async ({ page }, info) => {
+  await seed(page, { allergies: ['peanuts'], rules: [], watch: [], goal: 'none', skin: [] });
+  await open(page, info);
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('safescan.family.v1') ?? '[]') as { name: string; kind: string }[]);
+  const nav = (v: string) => page.locator(`.nav__item[data-view="${v}"]`).click();
+  const save = () => page.locator('form[data-form="profile"] button[type=submit]').click();
+
+  // The Profile screen opens as a list of everyone, with what is set for each.
+  await nav('profile');
+  await expect(page.locator('.title')).toHaveText('Profiles');
+  await expect(page.locator('.who')).toHaveCount(1);
+  await expect(page.locator('.who').first()).toContainText('You');
+  await expect(page.locator('.who').first()).toContainText('peanut allergy');
+  await audit(page, info, '40-profiles-list');
+
+  // Starting to add someone stores nothing. Going back with nothing typed asks nothing.
+  await page.locator('[data-action="member-add"][data-kind="person"]').click();
+  await expect(page.locator('.title')).toHaveText('Add a person');
+  await expect(page.locator('#save-btn')).toHaveText('Add person');
+  expect(await stored()).toEqual([]);
+  await audit(page, info, '41-profile-new-person');
+  await page.locator('[data-action="profile-back"]').click();
+  await expect(page.locator('.sheet')).toHaveCount(0);
+  await expect(page.locator('.title')).toHaveText('Profiles');
+  expect(await stored()).toEqual([]);
+
+  // Saving without a name says what is missing and stores nothing.
+  await page.locator('[data-action="member-add"][data-kind="person"]').click();
+  await save();
+  await expect(page.locator('#name-error')).toContainText('Give this person a name');
+  expect(await stored()).toEqual([]);
+
+  // With something typed, going back asks first. "Keep editing" keeps it, "Discard" drops it.
+  await page.locator('#member-name').fill('Dad');
+  await expect(page.locator('#save-btn')).toHaveText('Add Dad');
+  await expect(page.locator('#name-error')).toHaveText('');
+  await page.locator('[data-action="profile-back"]').click();
+  await expect(page.locator('.sheet h2')).toHaveText('Save changes to Dad?');
+  await page.locator('.sheet button[data-id="cancel"]').click();
+  await expect(page.locator('#member-name')).toHaveValue('Dad');
+  await page.locator('[data-action="profile-back"]').click();
+  await page.locator('.sheet button[data-id="discard"]').click();
+  await expect(page.locator('.title')).toHaveText('Profiles');
+  await expect(page.locator('.who')).toHaveCount(1);
+  expect(await stored()).toEqual([]);
+
+  // Adding for real: a confirmation, and the person is on the list with what was set.
+  await page.locator('[data-action="member-add"][data-kind="person"]').click();
+  await page.locator('#member-name').fill('Dad');
+  await page.locator('.opt', { hasText: 'Diabetes' }).click();
+  await save();
+  await expect(page.locator('.toast')).toContainText('Dad added');
+  await expect(page.locator('.title')).toHaveText('Profiles');
+  await expect(page.locator('.who', { hasText: 'Dad' })).toContainText('diabetes');
+  expect((await stored()).map((m) => m.name)).toEqual(['Dad']);
+
+  // A child shows their age on the list.
+  await page.locator('[data-action="member-add"][data-kind="person"]').click();
+  await page.locator('#member-name').fill('Mia');
+  await page.locator('.opt', { hasText: 'Age 2–3' }).click();
+  await save();
+  await expect(page.locator('.who', { hasText: 'Mia' })).toContainText('Age 2–3');
+
+  // A pet: its own group, and its animal on the card.
+  await page.locator('[data-action="member-add"][data-kind="dog"]').click();
+  await expect(page.locator('.title')).toHaveText('Add a pet');
+  await page.locator('#member-name').fill('Tom');
+  await page.locator('.opt', { hasText: 'Cat' }).click();
+  await save();
+  await expect(page.locator('.toast')).toContainText('Tom added');
+  await expect(page.locator('.members__group').nth(1).locator('.who')).toContainText('Cat');
+  await audit(page, info, '42-profiles-list-family');
+
+  // Editing: leaving with changes offers to save them, and saving confirms.
+  await page.locator('.who', { hasText: 'Dad' }).click();
+  await expect(page.locator('.title')).toHaveText('Edit Dad');
+  await page.locator('#member-name').fill('Papa');
+  await page.locator('[data-action="profile-back"]').click();
+  await audit(page, info, '43-profile-unsaved-question');
+  await page.locator('.sheet button[data-id="save"]').click();
+  await expect(page.locator('.toast')).toContainText('Papa saved');
+  await expect(page.locator('.who', { hasText: 'Papa' })).toContainText('diabetes');
+  expect((await stored()).map((m) => m.name)).toEqual(['Papa', 'Mia', 'Tom']);
+
+  // Opening and closing without a change asks nothing. The phone's Back button returns to the list.
+  await page.locator('.who', { hasText: 'Papa' }).click();
+  await page.goBack();
+  await expect(page.locator('.sheet')).toHaveCount(0);
+  await expect(page.locator('.title')).toHaveText('Profiles');
+
+  // Leaving through the tab bar with unsaved changes also asks; discarding leaves the profile as it was.
+  await page.locator('.who', { hasText: 'Papa' }).click();
+  await page.locator('.opt', { hasText: 'Halal' }).click();
+  await nav('scan');
+  await expect(page.locator('.sheet h2')).toHaveText('Save changes to Papa?');
+  await page.locator('.sheet button[data-id="discard"]').click();
+
+  // Home: "Scanning for" names everyone.
+  await expect(page.locator('.pill')).toHaveText([/^You$/, /^Papa$/, /^Mia\s*2–3$/, /^Tom\s*cat$/]);
+  await page.locator('.pill', { hasText: 'Papa' }).click();
+  await expect(page.locator('.peek')).toContainText('diabetes');
+  await expect(page.locator('.peek')).not.toContainText('halal');
+  await audit(page, info, '44-home-scanning-for');
+
+  // Everyone is checked: Coca-Cola is flagged for Papa's diabetes.
+  await lookup(page, '5449000000996');
+  await expect(page.locator('.fam__row', { hasText: 'Papa' })).toContainText('Not ideal');
+  await expect(page.locator('.paused-note')).toHaveCount(0);
+
+  // Pausing Papa: the name stays on the home screen marked paused, and results say he was left out.
+  // Papa's details are still open from before; a second tap on the name would close them.
+  await nav('scan');
+  await expect(page.locator('.peek')).toContainText('Papa');
+  await page.locator('[data-action="member-pause"]').click();
+  await expect(page.locator('.toast')).toContainText('Papa paused');
+  await expect(page.locator('.pill.is-paused')).toContainText('Papa');
+  await audit(page, info, '45-home-paused');
+  await lookup(page, '5449000000996');
+  await expect(page.locator('.fam__row', { hasText: 'Papa' })).toHaveCount(0);
+  await expect(page.locator('.paused-note')).toContainText('Papa');
+  await audit(page, info, '46-result-paused');
+  await page.locator('[data-action="resume-all"]').click();
+  await expect(page.locator('.fam__row', { hasText: 'Papa' })).toContainText('Not ideal');
+
+  // "Edit" from the home screen opens that person directly.
+  await nav('scan');
+  await page.locator('.pill', { hasText: 'Mia' }).click();
+  await page.locator('.peek [data-action="member-edit"]').click();
+  await expect(page.locator('.title')).toHaveText('Edit Mia');
+  await page.locator('[data-action="profile-back"]').click();
+
+  // Removing asks first. "Keep" keeps.
+  await page.locator('.who', { hasText: 'Tom' }).click();
+  await page.locator('[data-action="member-remove"]').click();
+  await expect(page.locator('.sheet h2')).toHaveText('Remove Tom?');
+  await audit(page, info, '47-profile-remove-question');
+  await page.locator('.sheet button[data-id="cancel"]').click();
+  await expect(page.locator('.title')).toHaveText('Edit Tom');
+  expect((await stored()).map((m) => m.name)).toEqual(['Papa', 'Mia', 'Tom']);
+
+  // Removing confirms, and Undo brings them back in the same place.
+  await page.locator('[data-action="profile-back"]').click();
+  await page.locator('.who', { hasText: 'Mia' }).click();
+  await page.locator('[data-action="member-remove"]').click();
+  await page.locator('.sheet button[data-id="remove"]').click();
+  await expect(page.locator('.toast')).toContainText('Mia removed');
+  await expect(page.locator('.who', { hasText: 'Mia' })).toHaveCount(0);
+  expect((await stored()).map((m) => m.name)).toEqual(['Papa', 'Tom']);
+  await page.locator('.toast__undo').click();
+  await expect(page.locator('.who', { hasText: 'Mia' })).toContainText('Age 2–3');
+  expect((await stored()).map((m) => m.name)).toEqual(['Papa', 'Mia', 'Tom']);
+
+  // Removed for good, and it stays that way after a restart.
+  await page.locator('.who', { hasText: 'Mia' }).click();
+  await page.locator('[data-action="member-remove"]').click();
+  await page.locator('.sheet button[data-id="remove"]').click();
+  await page.reload();
+  await nav('profile');
+  await expect(page.locator('.who')).toHaveCount(3);
+  await expect(page.locator('.who', { hasText: 'Mia' })).toHaveCount(0);
+
+  // The user's own profile: saving confirms and the list shows the change.
+  await page.locator('.who', { hasText: 'You' }).click();
+  await expect(page.locator('.title')).toHaveText('Your profile');
+  await page.locator('.opt', { hasText: 'Vegetarian' }).click();
+  await save();
+  await expect(page.locator('.toast')).toContainText('Your profile saved');
+  await expect(page.locator('.who', { hasText: 'You' })).toContainText('peanut allergy · vegetarian');
 });
 
 
