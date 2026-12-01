@@ -24,6 +24,7 @@ import { recheckPinned, type Checker } from './engine/watch';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
 import { PhotoError, explainIngredients, readLabelPhoto, testKey, type AiExplanation } from './data/gemini';
+import { shareResult } from './share';
 import { canReadOnDevice, readLabelOnDevice } from './data/ocr';
 import { prewarmScanner, scannerSupported, startScan, type ScanSession } from './scanner';
 import {
@@ -1667,6 +1668,8 @@ function resultView(): string {
         ${p.barcode ? `<div class="product__code">Barcode ${esc(p.barcode)}</div>` : ''}
         ${sourceBadge}
       </div>
+      <button class="btn btn--secondary" data-action="share">Share this result</button>
+      <p class="hint">Sends a picture with the product, a general check and the top reasons. Nothing from your profile is on it.</p>
       ${p.source === 'demo' ? '' : isPinned(p)
         ? `<p class="pin pin--on">${icon('check')}<span>In My products. Re-checked for recalls and recipe changes when you open Greenlit.</span></p>
            <button class="btn btn--ghost" data-action="pin-toggle">Remove from My products</button>`
@@ -2170,6 +2173,16 @@ app.addEventListener('click', (ev) => {
     case 'history-open': {
       const entry = loadHistory()[Number(el.dataset.index)];
       if (entry) openResult(entry.product, false);
+      break;
+    }
+    case 'share': {
+      const p = current;
+      if (!p) break;
+      void shareResult(p)
+        .then((outcome) => {
+          if (outcome === 'saved') showToast('Picture saved to your downloads');
+        })
+        .catch(() => showToast('Couldn’t make the picture. Please try again.'));
       break;
     }
     case 'pin-toggle': {

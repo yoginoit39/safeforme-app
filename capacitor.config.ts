@@ -12,7 +12,7 @@ const config: CapacitorConfig = {
     contentInset: 'never',
     // Named one by one: the Android label reader (Google ML Kit) has no Swift package, and iOS
     // reads labels with Apple Vision through the small plugin kept in plugins/label-text.
-    includePlugins: ['@capacitor/app', '@capacitor/haptics', '@capacitor/filesystem', 'greenlit-label-text'],
+    includePlugins: ['@capacitor/app', '@capacitor/haptics', '@capacitor/filesystem', '@capacitor/share', 'greenlit-label-text'],
   },
 };
 

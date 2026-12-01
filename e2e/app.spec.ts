@@ -701,3 +701,27 @@ test('my products: pin, list, and alerts for a recall and a recipe change', asyn
   await page.locator('.nav__item[data-view="scan"]').click();
   await expect(page.locator('.alert')).toHaveCount(0);
 });
+
+/** Sharing makes a picture of the result. It must carry nothing from the profile. */
+test('share: a result becomes a picture with nothing from the profile on it', async ({ page }, info) => {
+  await seed(page, { allergies: ['tree-nuts', 'milk'], rules: ['halal'], watch: ['diabetes'], goal: 'lose-weight' });
+  // No share sheet in a test browser: the picture is saved instead, which lets the test look at it.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }));
+  await open(page, info);
+  await lookup(page, '3017620422003');
+  await expect(page.locator('.verdict__title')).toHaveText('Not for you');
+  await expect(page.locator('[data-action="share"]')).toBeVisible();
+  await audit(page, info, '60-result-share-button');
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-action="share"]').click()]);
+  expect(download.suggestedFilename()).toBe('greenlit-result.png');
+  const path = info.outputPath('card.png');
+  await download.saveAs(path);
+  const { statSync, copyFileSync, mkdirSync } = await import('node:fs');
+  expect(statSync(path).size).toBeGreaterThan(20_000);
+  mkdirSync(`e2e-results/screens/${info.project.name}`, { recursive: true });
+  copyFileSync(path, `e2e-results/screens/${info.project.name}/61-share-card.png`);
+  await expect(page.locator('.toast')).toContainText('Picture saved');
+
+  // The wording of the card, and that no profile can reach it, is covered by tests/share.test.ts.
+});
