@@ -1828,11 +1828,26 @@ function resultView(): string {
 
 // ---------- compare ----------
 
+/** The top of one column: the product's photo, name and brand. */
+function compareHead(p: ProductData): string {
+  const kind = kindOf(p);
+  const src = p.imageUrl ?? p.imageFullUrl;
+  const from = p.source === 'photo' ? 'From your label photo' : p.source === 'demo' ? 'Demo data' : kind !== 'food' ? KIND_LABEL[kind] : '';
+  return `<div class="cmp__head">
+    <span class="cmp__photo">${src
+      ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+      : `<b>${esc(p.name.charAt(0).toUpperCase())}</b>`}</span>
+    <strong class="cmp__name">${esc(p.name)}</strong>
+    ${p.brand ? `<span class="cmp__brand">${esc(p.brand)}</span>` : ''}
+    ${from ? `<span class="tag">${from}</span>` : ''}
+  </div>`;
+}
+
 function compareView(): string {
   const c = comparing;
   if (!c) return `<p class="empty">Nothing to compare yet.</p><button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
   const why = whyNotComparable(c.a, c.b);
-  const heads = `<div class="cmp__row cmp__heads">${[c.a, c.b].map((p) => `<div class="cmp__head"><strong class="cmp__name">${esc(p.name)}</strong></div>`).join('')}</div>`;
+  const heads = `<div class="cmp__row cmp__heads">${[c.a, c.b].map(compareHead).join('')}</div>`;
   const again = `<div class="cmp__after">
       <button class="btn btn--secondary" data-action="compare-again">Compare ${esc(c.a.name)} with something else</button>
       <button class="btn btn--primary" data-action="scan-next">Scan next product</button>

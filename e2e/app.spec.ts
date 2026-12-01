@@ -821,6 +821,13 @@ test('compare: start from a result, and the next product is the second one', asy
   await expect(page.locator('.view--compare .title')).toHaveText('Side by side');
   await expect(page.locator('.cmp__name')).toHaveText(['Nutella', 'Coca-Cola Original']);
   await expect(page.locator('.cmpbar')).toHaveCount(0);
+  // Two columns, one per product: photo, name, brand.
+  await expect(page.locator('.cmp__head')).toHaveCount(2);
+  await expect(page.locator('.cmp__brand')).toHaveText(['Ferrero', 'Coca-Cola']);
+  await expect(page.locator('.cmp__head img')).toHaveCount(2);
+  const [left, right] = await Promise.all([page.locator('.cmp__head').nth(0).boundingBox(), page.locator('.cmp__head').nth(1).boundingBox()]);
+  expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x); // side by side, never stacked
+  expect(Math.abs(left!.width - right!.width)).toBeLessThan(2);
   // Nothing on the screen names a winner or promises safety.
   const words = (await page.locator('.view--compare').innerText()).toLowerCase();
   for (const banned of ['winner', 'better', 'best', 'safer', 'is safe', 'healthier', 'recommend']) expect(words).not.toContain(banned);
@@ -927,6 +934,9 @@ test('compare: a label photo and a name-search hit can be either side', async ({
   await page.locator('[data-action="compare-start"]').click();
   await snap();
   await expect(page.locator('.cmp__name')).toHaveText(['Spaghetti Nº5', 'Label photo'], { timeout: 20_000 });
+  // A product with no picture and no brand still gets a full column.
+  await expect(page.locator('.cmp__head').nth(1).locator('.cmp__photo b')).toHaveText('L');
+  await expect(page.locator('.cmp__head').nth(1).locator('.tag')).toHaveText('From your label photo');
   await audit(page, info, '64-compare-photo-and-search');
   // Both went into the history as ordinary scans.
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.history.v1') ?? '[]').length)).toBe(3);
