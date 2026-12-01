@@ -626,3 +626,78 @@ test('scanner: a slow read offers help, and a camera that never answers does not
   await page.locator('[data-action="scan-start"]').click();
   await expect(page.locator('.product__name')).toHaveText('Spaghetti Nº5', { timeout: 20_000 });
 });
+
+/**
+ * My products: pinned from a result, kept apart from history, re-checked when the app opens.
+ * Only two things may put an alert on the home screen: a recall, and a recipe change that hits the profile.
+ */
+test('my products: pin, list, and alerts for a recall and a recipe change', async ({ page }, info) => {
+  await seed(page, { allergies: [], rules: [], watch: ['no-caffeine'], goal: 'none' });
+  const product = (barcode: string, name: string, ingredientsText: string) => ({ barcode, name, allergens: [], traces: [], labels: [], ingredientsText, ingredientLangs: ['en'], kind: 'food', source: 'openfoodfacts' });
+  const old = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  await page.addInitScript(
+    ([list]) => {
+      if (!localStorage.getItem('safescan.pinned.v1')) localStorage.setItem('safescan.pinned.v1', list);
+    },
+    [JSON.stringify([
+      // Pinned when the recipe had no caffeine; the database now lists caffeine, which this profile avoids.
+      { product: product('5449000000996', 'Coca-Cola Original', 'Carbonated water, sugar, colour (caramel E150d), phosphoric acid'), pinnedAt: old, checkedAt: old },
+      // Pinned and since recalled.
+      { product: product('012345678905', 'Crunchy Peanut Bites', 'Peanuts, sugar, salt'), pinnedAt: old, checkedAt: old },
+      // Pinned, recipe changed (water added), but nothing this profile cares about: must stay silent.
+      { product: product('8076800195057', 'Spaghetti Nº5', 'Durum wheat semolina'), pinnedAt: old, checkedAt: old },
+    ])] as const,
+  );
+  await page.route('https://api.fda.gov/**', (route) =>
+    route.request().url().includes('0%2012345%2067890%205') || route.request().url().includes('0 12345 67890 5')
+      ? route.fulfill({ json: { results: [{ product_description: 'Crunchy Peanut Bites, UPC 0 12345 67890 5', code_info: 'Lot 7781', recall_initiation_date: '20261102', recalling_firm: 'Acme Snacks', reason_for_recall: 'Product may contain undeclared milk.', status: 'Ongoing' }] } })
+      : route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND' } } }),
+  );
+  await open(page, info);
+
+  // The re-check runs by itself shortly after opening. Two alerts, at the top of the home screen.
+  await expect(page.locator('.alert')).toHaveCount(2, { timeout: 15_000 });
+  await expect(page.locator('.alert--recall')).toContainText('Recall notice: Crunchy Peanut Bites');
+  await expect(page.locator('.alert--recall')).toContainText('undeclared milk');
+  await expect(page.locator('.alert--recall')).toContainText('lot number');
+  await expect(page.locator('.alert--recipe')).toContainText('Recipe changed: Coca-Cola Original');
+  await expect(page.locator('.alert--recipe')).toContainText(/caffeine/i);
+  await expect(page.locator('.alerts')).not.toContainText('Spaghetti');
+  expect(await page.locator('.alerts').evaluate((el) => el.compareDocumentPosition(document.querySelector('.title')!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+  await audit(page, info, '50-home-alerts');
+
+  // An alert opens the product, now with the new recipe.
+  await page.locator('.alert--recipe [data-action="alert-open"]').click();
+  await expect(page.locator('.product__name')).toHaveText('Coca-Cola Original');
+  await expect(page.locator('.pin--on')).toBeVisible();
+
+  // Dismissing removes it, and it does not come back on the next start.
+  await page.locator('.nav__item[data-view="scan"]').click();
+  await page.locator('.alert--recipe [data-action="alert-dismiss"]').click();
+  await expect(page.locator('.alert')).toHaveCount(1);
+  await page.reload();
+  await page.waitForTimeout(4000);
+  await expect(page.locator('.alert')).toHaveCount(1);
+  await expect(page.locator('.alert--recall')).toBeVisible();
+
+  // Pinning from a result: confirmed, shown on its own tab, apart from the scan history.
+  await lookup(page, '3017620422003');
+  await page.locator('[data-action="pin-toggle"]').click();
+  await expect(page.locator('.toast')).toContainText('Nutella added to My products');
+  await expect(page.locator('.pin--on')).toBeVisible();
+  await audit(page, info, '51-result-pinned');
+  await page.locator('.nav__item[data-view="history"]').click();
+  await expect(page.locator('.hist')).toHaveCount(1); // one scan in the history
+  await page.locator('[data-action="history-tab"][data-tab="mine"]').click();
+  await expect(page.locator('.title')).toHaveText('My products');
+  await expect(page.locator('.hist')).toHaveCount(4);
+  await expect(page.locator('.hist').first()).toContainText('Nutella');
+  await audit(page, info, '52-my-products');
+
+  // Removing: confirmed, can be undone, and takes the product's alert with it.
+  await page.locator('.hist', { hasText: 'Crunchy Peanut Bites' }).click();
+  await page.locator('[data-action="pin-toggle"]').click();
+  await expect(page.locator('.toast')).toContainText('removed from My products');
+  await page.locator('.nav__item[data-view="scan"]').click();
+  await expect(page.locator('.alert')).toHaveCount(0);
+});

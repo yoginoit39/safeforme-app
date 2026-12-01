@@ -1011,6 +1011,22 @@ function openPeek(): string | null {
   return family.length ? null : 'me';
 }
 
+/** Recall and recipe alerts for "My products". The only things that put a message at the top of the home screen. */
+function alertsHtml(): string {
+  const alerts: Alert[] = loadAlerts();
+  if (!alerts.length) return '';
+  return `<section class="alerts" aria-label="Alerts for My products">${alerts.map((a) => `
+    <div class="alert alert--${a.kind}" role="alert">
+      <strong>${icon('warning')}<span>${a.kind === 'recall' ? 'Recall notice' : 'Recipe changed'}: ${esc(a.name)}</span></strong>
+      <p>${esc(a.text)}</p>
+      <p class="alert__when">One of My products · found ${esc(timeAgo(a.time))}</p>
+      <div class="row">
+        <button class="btn btn--small" data-action="alert-open" data-id="${esc(a.id)}">View product</button>
+        <button class="btn btn--small btn--ghost" data-action="alert-dismiss" data-id="${esc(a.id)}">Dismiss</button>
+      </div>
+    </div>`).join('')}</section>`;
+}
+
 /** Who every scan is checked for, by name. Tapping a name shows what is set for them. */
 function scanningForHtml(): string {
   if (!family.length && !fullParts(profile).length) {
@@ -1089,6 +1105,7 @@ function scanView(): string {
     : `<section class="samples samples--open"><h2>Nothing to scan right now? Try one</h2>${samplesHtml()}</section>`;
 
   return `
+    ${alertsHtml()}
     <h1 class="title">What’s in it, <em>for you?</em></h1>
     ${profileLine}
     ${scanner}
@@ -2172,6 +2189,16 @@ app.addEventListener('click', (ev) => {
       }
       break;
     }
+    case 'alert-open': {
+      const alert = loadAlerts().find((a) => a.id === el.dataset.id);
+      const item = alert && loadPinned().find((i) => pinKey(i.product) === alert.key);
+      if (item) openResult(item.product, false);
+      break;
+    }
+    case 'alert-dismiss':
+      saveAlerts(loadAlerts().filter((a) => a.id !== el.dataset.id));
+      redrawKeepingInput();
+      break;
     case 'history-tab':
       historyTab = el.dataset.tab === 'mine' ? 'mine' : 'recent';
       render();
