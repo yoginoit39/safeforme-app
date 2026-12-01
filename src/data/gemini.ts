@@ -131,7 +131,7 @@ export function mapPhotoJson(j: Record<string, any>): ProductData {
 }
 
 /** Downscales the photo (keeps requests small and fast) and returns base64 JPEG data. */
-async function toJpegBase64(file: File, maxSide = 1600): Promise<string> {
+export async function toJpegBase64(file: File, maxSide = 1600): Promise<string> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);

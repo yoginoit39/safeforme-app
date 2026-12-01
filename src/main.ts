@@ -22,6 +22,7 @@ import { langName } from './lang';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
 import { PhotoError, explainIngredients, readLabelPhoto, testKey, type AiExplanation } from './data/gemini';
+import { canReadOnDevice, readLabelOnDevice } from './data/ocr';
 import { prewarmScanner, scannerSupported, startScan, type ScanSession } from './scanner';
 import {
   FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, loadHistory, loadLabel, loadLang, loadProfile, loadStack, loadStats,
@@ -535,8 +536,8 @@ const libraryInput = makePhotoInput('photo-library-input', false);
 
 function requestPhoto(from: 'camera' | 'library' = 'camera', forBarcode: string | null = null) {
   photoFor = forBarcode;
-  if (!loadGeminiKey()) {
-    // No key: walk the user through getting one. No network call is made.
+  if (!loadGeminiKey() && !canReadOnDevice()) {
+    // No key, and a browser can't read text itself: walk the user through getting one. No network call is made.
     go('key');
     return;
   }
@@ -545,12 +546,14 @@ function requestPhoto(from: 'camera' | 'library' = 'camera', forBarcode: string 
 
 async function handlePhoto(file: File) {
   const key = loadGeminiKey();
-  if (!key) return requestPhoto();
+  if (!key && !canReadOnDevice()) return requestPhoto();
   notice = null;
-  busy = 'Reading the label photo…';
+  busy = key ? 'Reading the label photo…' : 'Reading the label on this phone…';
+  if (view !== 'scan' && view !== 'result' && view !== 'key') view = 'scan';
   render();
   try {
-    const product = await readLabelPhoto(file, key);
+    // With a key, Gemini reads the photo exactly as before. Without one, the phone reads it itself.
+    const product = key ? await readLabelPhoto(file, key) : await readLabelOnDevice(file);
     busy = null;
     if (photoFor) {
       // Remember this label under the barcode, so the next scan of it answers instantly.
@@ -903,7 +906,9 @@ function aiTipCard(): string {
   return `<section class="card ai-tip">
     <div>
       <strong>Get more from Greenlit — still free</strong>
-      <p class="hint">Add your own free Google key to scan labels that have no barcode and get plain-English explanations of ingredients.</p>
+      <p class="hint">${canReadOnDevice()
+        ? 'This phone already reads labels that have no barcode. Add your own free Google key and label photos also get a score and a product name, plus plain-English explanations of ingredients.'
+        : 'Add your own free Google key to scan labels that have no barcode and get plain-English explanations of ingredients.'}</p>
     </div>
     <div class="row">
       <button class="btn btn--small btn--primary" data-action="nav" data-view="key">Set it up · 1 minute</button>
@@ -1598,7 +1603,7 @@ function resultView(): string {
     <footer class="legal">
       <p>${SOURCE_CREDIT[p.source] ?? ATTRIBUTION}</p>
       ${p.ingredientsFrom === 'usda' ? `<p>Ingredient list: ${link('https://fdc.nal.usda.gov', 'USDA FoodData Central')} (US government, public domain). Open Food Facts had no list for this product.</p>` : ''}
-      ${p.source === 'photo' ? '<p>This result was read from your photo by Google Gemini and may contain reading mistakes.</p>' : ''}
+      ${p.source === 'photo' ? `<p>${p.readBy === 'device' ? 'This result was read from your photo by this phone’s own text reader. Nothing was sent anywhere. It reads the printed words only, so there is no score, and it can misread small print.' : 'This result was read from your photo by Google Gemini and may contain reading mistakes.'}</p>` : ''}
       ${p.source === 'photo' && p.barcode && loadLabel(p.barcode) ? `<p>Your photo of this label is kept on this phone and used each time you scan barcode ${esc(p.barcode)}. <button class="link" data-action="label-forget" data-barcode="${esc(p.barcode)}">Forget the photo and look it up again</button></p>` : ''}
       ${p.source === 'demo' ? '<p>This is made-up demo data, not a real product.</p>' : ''}
       ${fixLink(p)}
@@ -1766,7 +1771,9 @@ function settingsView(): string {
       <h2>AI extras</h2>
       <p>${hasKey
         ? 'On. Your Gemini key is saved on this device.'
-        : 'Off. Label photos and AI ingredient explanations need your own free Google key — about a minute to set up, no card.'}</p>
+        : canReadOnDevice()
+          ? 'Off. Label photos are read on this phone, words only. With your own free Google key they also get a score and a product name, and you can ask for AI ingredient explanations — about a minute to set up, no card.'
+          : 'Off. Label photos and AI ingredient explanations need your own free Google key — about a minute to set up, no card.'}</p>
       <div class="row">
         <button class="btn btn--primary" data-action="nav" data-view="key">${hasKey ? 'Change key' : 'Set up AI extras'}</button>
         ${hasKey ? '<button class="btn btn--ghost" type="button" data-action="key-remove">Remove key</button>' : ''}
