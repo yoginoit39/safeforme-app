@@ -98,6 +98,8 @@ export type ProductData = {
   userLang?: string;
   /** The database's ingredients box held something that is not an ingredient list. */
   badIngredients?: boolean;
+  /** The ingredient list was filled in from another database because this entry had none. */
+  ingredientsFrom?: 'usda';
   source: 'openfoodfacts' | 'openbeautyfacts' | 'openpetfoodfacts' | 'usda' | 'dsld' | 'photo' | 'demo';
 };
 

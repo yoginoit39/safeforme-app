@@ -1588,6 +1588,7 @@ function resultView(): string {
 
     <footer class="legal">
       <p>${SOURCE_CREDIT[p.source] ?? ATTRIBUTION}</p>
+      ${p.ingredientsFrom === 'usda' ? `<p>Ingredient list: ${link('https://fdc.nal.usda.gov', 'USDA FoodData Central')} (US government, public domain). Open Food Facts had no list for this product.</p>` : ''}
       ${p.source === 'photo' ? '<p>This result was read from your photo by Google Gemini and may contain reading mistakes.</p>' : ''}
       ${p.source === 'demo' ? '<p>This is made-up demo data, not a real product.</p>' : ''}
       ${fixLink(p)}

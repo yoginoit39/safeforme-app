@@ -17,7 +17,7 @@ describe('product lookups under load and bad networks', () => {
   });
 
   it('a network blip is retried once, quietly', async () => {
-    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('failed')).mockResolvedValueOnce(ok({ product_name: 'Oats' }));
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('failed')).mockResolvedValueOnce(ok({ product_name: 'Oats', ingredients_text: 'Oats' }));
     vi.stubGlobal('fetch', fetchMock);
     const result = await lookupBarcode('1000000000002');
     expect(result).toMatchObject({ status: 'found', product: { name: 'Oats' } });
@@ -30,7 +30,7 @@ describe('product lookups under load and bad networks', () => {
   });
 
   it('two taps on the same barcode send one request, and later lookups use the cache', async () => {
-    const fetchMock = vi.fn(async () => ok({ product_name: 'Cola' }));
+    const fetchMock = vi.fn(async () => ok({ product_name: 'Cola', ingredients_text: 'Water, sugar' }));
     vi.stubGlobal('fetch', fetchMock);
     const [a, b] = await Promise.all([lookupBarcode('1000000000004'), lookupBarcode('1000000000004')]);
     expect(a).toBe(b);

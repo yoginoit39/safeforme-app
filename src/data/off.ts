@@ -211,6 +211,30 @@ async function lookupElsewhere(barcode: string): Promise<LookupResult> {
   return usda ? { status: 'found', product: usda } : miss;
 }
 
+/**
+ * Adds the USDA ingredient list to an Open Food Facts entry that has none.
+ * Name, photo, allergen tags and labels stay as Open Food Facts has them.
+ */
+export function fillFromUsda(product: ProductData, usda: ProductData): void {
+  if (!usda.ingredientsText) return;
+  const list = parseIngredients(usda.ingredientsText);
+  product.ingredientsText = usda.ingredientsText;
+  product.ingredientsShown = usda.ingredientsText;
+  product.ingredientsLang = 'en';
+  product.ingredientLangs = ['en'];
+  product.ingredientItems = list.items.length ? list.items : undefined;
+  product.ingredientNotes = list.notes.length ? list.notes : undefined;
+  product.ingredientAdditives = list.additives.length ? list.additives : undefined;
+  product.ingredientsTranslated = undefined;
+  product.ingredientsUntranslated = undefined;
+  product.badIngredients = undefined;
+  // These described the Open Food Facts list, which this product does not have.
+  product.unknownShare = undefined;
+  product.dataDate = undefined;
+  product.ingredientsFrom = 'usda';
+  if (!product.nutriments && usda.nutriments) product.nutriments = usda.nutriments;
+}
+
 /** Looks a product up in one named database: used when the user picked it from a name search. */
 export async function lookupIn(barcode: string, kind: ProductKind): Promise<LookupResult> {
   if (kind === 'food') return lookupBarcode(barcode);
@@ -239,7 +263,11 @@ export function lookupBarcode(barcode: string): Promise<LookupResult> {
       result = await request(barcode);
     }
     if (result.status === 'not-found') result = await lookupElsewhere(barcode);
-    else if (result.product.kind === 'supplement') {
+    else if (result.product.kind === 'food' && !result.product.ingredientsText) {
+      // Open Food Facts knows the product but not what is in it: the US government database may.
+      const usda = await lookupUsda(barcode).catch(() => null);
+      if (usda?.ingredientsText) fillFromUsda(result.product, usda);
+    } else if (result.product.kind === 'supplement') {
       // Open Food Facts knows the ingredients; the US label database knows the amounts. Use both.
       const dsld = await lookupDsld(barcode).catch(() => null);
       if (dsld?.supplement) {

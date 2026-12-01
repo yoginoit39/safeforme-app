@@ -584,7 +584,9 @@ export function computeVerdict(product: ProductData, profile: Profile): Verdict 
     warnings.unshift(
       fromPhoto
         ? 'Read from your photo by AI, which can misread small print. Check the words on the pack yourself.'
-        : `From a volunteer database${when}, not from the pack in your hand. Makers change recipes: read the pack every time.`,
+        : product.source === 'usda' || product.ingredientsFrom === 'usda'
+          ? 'Ingredient list from the US government’s food database, not from the pack in your hand. Makers change recipes: read the pack every time.'
+          : `From a volunteer database${when}, not from the pack in your hand. Makers change recipes: read the pack every time.`,
     );
   }
 
