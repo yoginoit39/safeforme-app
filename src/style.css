@@ -670,3 +670,7 @@ legend { font-family: var(--display); font-weight: 700; font-size: 1.3rem; lette
 .cmp__verdict { display: flex; gap: 8px; align-items: flex-start; }
 .cmp__verdict .dot { position: static; flex: none; width: 14px; height: 14px; margin-top: 3px; border: 0; }
 .cmp__verdict--not-safe { background: #ffe3dd; }
+.cmp__cell--none { color: var(--muted); font-size: 0.82rem; background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
+.cmp__reason--same { color: var(--muted); }
+.cmp__reason a { color: inherit; text-decoration: underline; }
+.cmp__none { color: var(--muted); font-size: 0.93rem; margin: 0; }

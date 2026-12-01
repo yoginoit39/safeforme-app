@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allergenReasons, compareKey, missingList, sameProduct, whyNotComparable } from '../src/engine/compare';
+import { alignReasons, allergenReasons, compareKey, reasonTopic, missingList, sameProduct, whyNotComparable } from '../src/engine/compare';
 import { computeVerdict } from '../src/engine/verdict';
 import { computeBeautyVerdict } from '../src/engine/beauty';
 import { EMPTY_PROFILE, type Profile } from '../src/types';
@@ -123,5 +123,46 @@ describe('an allergen from the profile is picked out of the verdict', () => {
     expect(missingList(product({ ingredientsText: undefined }))).toBe(true);
     expect(missingList(product({ ingredientsText: '  ' }))).toBe(true);
     expect(missingList(clean)).toBe(false);
+  });
+});
+
+describe('reasons are lined up by subject', () => {
+  it('puts the same subject on the same row', () => {
+    const rows = alignReasons(
+      ['Contains milk.', 'Very high in sugar for your low-sugar goal — 56g per 100g, about 14 teaspoons.'],
+      ['High in sugar for your low-sugar goal — 11g per 100g, about 3 teaspoons.', 'Contains pork (gelatine) — not halal.'],
+    );
+    expect(rows).toEqual([
+      { a: 'Very high in sugar for your low-sugar goal — 56g per 100g, about 14 teaspoons.', b: 'High in sugar for your low-sugar goal — 11g per 100g, about 3 teaspoons.', same: false },
+      { a: 'Contains milk.', b: undefined, same: false },
+      { b: 'Contains pork (gelatine) — not halal.', same: false },
+    ]);
+  });
+
+  it('marks a reason both products share word for word', () => {
+    expect(alignReasons(['Contains milk.'], ['Contains milk.'])).toEqual([{ a: 'Contains milk.', b: 'Contains milk.', same: true }]);
+  });
+
+  it('never drops or doubles a reason', () => {
+    const a = ['Contains milk.', 'Contains milk — a source of lactose.', 'Something unusual.'];
+    const b = ['May contain traces of milk.', 'Another unusual thing.'];
+    const rows = alignReasons(a, b);
+    expect(rows.map((r) => r.a).filter(Boolean).sort()).toEqual([...a].sort());
+    expect(rows.map((r) => r.b).filter(Boolean).sort()).toEqual([...b].sort());
+    // Unrelated reasons are not forced onto one row.
+    expect(rows.find((r) => r.a === 'Something unusual.')?.b).toBeUndefined();
+  });
+
+  it('gives no rows when neither product was flagged', () => {
+    expect(alignReasons([], [])).toEqual([]);
+  });
+
+  it('tells similar words apart', () => {
+    expect(reasonTopic('Contains shellfish.')).toBe('shellfish');
+    expect(reasonTopic('Contains fish.')).toBe('fish');
+    expect(reasonTopic('Contains peanuts.')).toBe('peanuts');
+    expect(reasonTopic('Contains tree nuts.')).toBe('nuts');
+    expect(reasonTopic('Not vegetarian.')).toBe('vegetarian');
+    expect(reasonTopic('Something else entirely.')).toBeNull();
   });
 });

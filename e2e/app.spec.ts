@@ -828,6 +828,10 @@ test('compare: start from a result, and the next product is the second one', asy
   const [left, right] = await Promise.all([page.locator('.cmp__head').nth(0).boundingBox(), page.locator('.cmp__head').nth(1).boundingBox()]);
   expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x); // side by side, never stacked
   expect(Math.abs(left!.width - right!.width)).toBeLessThan(2);
+  // Reasons about the same subject share a row; a reason only one product has leaves the other side empty.
+  const reasons = page.locator('.cmp__sec', { hasText: 'Why they were flagged' }).locator('.cmp__row');
+  await expect(reasons.nth(0).locator('.cmp__cell')).toHaveText([/Very high in sugar .* 56\.3g/, /High in sugar .* 10\.9g/]);
+  await expect(reasons.nth(1).locator('.cmp__cell')).toHaveText([/Contains milk/, 'Not flagged for this']);
   // Nothing on the screen names a winner or promises safety.
   const words = (await page.locator('.view--compare').innerText()).toLowerCase();
   for (const banned of ['winner', 'better', 'best', 'safer', 'is safe', 'healthier', 'recommend']) expect(words).not.toContain(banned);
@@ -955,7 +959,7 @@ test('compare: a verdict row for everyone, allergens on top, missing lists said 
   await lookup(page, '3017620422003');
   await page.locator('[data-action="compare-start"]').click();
   await lookup(page, '8076800195057');
-  await expect(page.locator('.cmp__who')).toHaveText(['You', 'Aisha', 'Rex (dog)']);
+  await expect(page.locator('.cmp__sec').first().locator('.cmp__who')).toHaveText(['You', 'Aisha', 'Rex (dog)']);
   const row = (n: number) => page.locator('.cmp__sec').first().locator('.cmp__row').nth(n).locator('.cmp__verdict');
   await expect(row(0)).toHaveText(['Not for you', 'No allergens found']);
   await expect(row(1)).toHaveText(['No allergens found', 'Not suitable']);
@@ -975,7 +979,7 @@ test('compare: a verdict row for everyone, allergens on top, missing lists said 
   await page.locator('.pill', { hasText: 'Aisha' }).click();
   await page.locator('[data-action="member-pause"]').click();
   await page.goBack();
-  await expect(page.locator('.cmp__who')).toHaveText(['You', 'Rex (dog)']);
+  await expect(page.locator('.cmp__sec').first().locator('.cmp__who')).toHaveText(['You', 'Rex (dog)']);
   await expect(page.locator('.paused-note')).toContainText('Aisha');
 
   // A product with no ingredient list says so in its own column only.
@@ -986,5 +990,7 @@ test('compare: a verdict row for everyone, allergens on top, missing lists said 
   const second = await page.locator('.cmp__head').nth(1).boundingBox();
   expect(Math.abs(missing!.x - second!.x)).toBeLessThan(2);
   await expect(row(0).nth(1)).toHaveText('Check the label');
+  // Its empty reason boxes say it could not be checked, not that it is clear.
+  await expect(page.locator('.cmp__sec', { hasText: 'Why they were flagged' }).locator('.cmp__cell--none').first()).toHaveText('Could not be checked: no ingredient list');
   await audit(page, info, '66-compare-missing-list');
 });

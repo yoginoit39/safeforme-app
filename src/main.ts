@@ -8,7 +8,7 @@ import { childConcerns, isInfantFormula, isUnder4, withChildChecks } from './eng
 import { recallFor, type Recall } from './data/recalls';
 import { countryTag, findAlternatives } from './data/alternatives';
 import { pickAlternatives, type Alt } from './engine/alternatives';
-import { allergyNeeds, computeVerdict } from './engine/verdict';
+import { allergyNeeds, computeVerdict, customAvoidHits, healthConcerns } from './engine/verdict';
 import { beautyFlags, computeBeautyVerdict } from './engine/beauty';
 import { computePetVerdict, petFoodSpecies, type Species } from './engine/pets';
 import { bandFor, computeScore, fmt } from './engine/score';
@@ -20,7 +20,7 @@ import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
 import { pinKey, type Alert } from './engine/pinned';
-import { allergenReasons, compareKey, missingList, sameProduct, whyNotComparable } from './engine/compare';
+import { alignReasons, allergenReasons, compareKey, missingList, sameProduct, whyNotComparable } from './engine/compare';
 import { recheckPinned, type Checker } from './engine/watch';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
@@ -1862,6 +1862,12 @@ type CompareWho = { name: string; check: (p: ProductData) => Checked };
 /** Everyone both products are checked for: the user, then family, then pets. The same engine as a single scan. */
 function compareWho(kind: ProductKind): CompareWho[] {
   const flagged = (v: Verdict) => (v.level === 'safe' ? [] : v.reasons);
+  // A single scan stops at the worst finding: a product with an allergen is not also told it is sugary.
+  // Side by side that would make it look less sugary than the other one, so here everything is listed.
+  const everything = (p: ProductData, v: Verdict, whose: Profile) => {
+    if (kindOf(p) !== 'food') return flagged(v);
+    return [...new Set([...flagged(v), ...healthConcerns(p, whose), ...customAvoidHits(p, whose), ...v.warnings.filter((w) => w.endsWith('on your avoid list.'))])];
+  };
   if (kind === 'petfood') {
     const mine = activePets();
     if (!mine.length) {
@@ -1877,11 +1883,11 @@ function compareWho(kind: ProductKind): CompareWho[] {
     check: (p) => {
       const v = verdictForPerson(p, profile);
       const allergy = kind !== 'beauty' && allergyNeeds(profile).length > 0;
-      return { level: v.level, status: verdictTitle(v.level, kind, allergy), reasons: flagged(v), allergens: allergenReasons(v, profile) };
+      return { level: v.level, status: verdictTitle(v.level, kind, allergy), reasons: everything(p, v, profile), allergens: allergenReasons(v, profile) };
     },
   }];
   for (const m of activePeople()) {
-    who.push({ name: m.name, check: (p) => { const { v, status } = memberCheck(p, m); return { level: v.level, status, reasons: flagged(v), allergens: allergenReasons(v, m.profile) }; } });
+    who.push({ name: m.name, check: (p) => { const { v, status } = memberCheck(p, m); return { level: v.level, status, reasons: everything(p, v, m.profile), allergens: allergenReasons(v, m.profile) }; } });
   }
   if (kind === 'food' || kind === 'supplement') {
     for (const m of activePets()) {
@@ -1929,6 +1935,19 @@ function compareView(): string {
   const verdictRows = who.map((w, i) => `
     <h3 class="cmp__who">${esc(w.name)}</h3>
     ${pair(checks[i].map((ch) => `<div class="cmp__cell cmp__verdict cmp__verdict--${ch.level}"><span class="dot dot--${ch.level}" aria-hidden="true"></span><strong>${esc(ch.status)}</strong></div>`))}`).join('');
+  // Why each was flagged, with the same subject on the same row so a difference stands out.
+  const empty = (side: number) => `<div class="cmp__cell cmp__cell--none">${missingList(sides[side]) ? 'Could not be checked: no ingredient list' : 'Not flagged for this'}</div>`;
+  const reasonBlocks = who.map((w, i) => {
+    const rows = alignReasons(checks[i][0].reasons, checks[i][1].reasons);
+    if (!rows.length) return '';
+    return `${who.length > 1 ? `<h3 class="cmp__who">${esc(w.name)}</h3>` : ''}
+      ${rows.map((r) => pair([r.a, r.b].map((text, side) => (text ? `<div class="cmp__cell cmp__reason ${r.same ? 'cmp__reason--same' : ''}">${rich(text)}</div>` : empty(side))))).join('')}`;
+  }).join('');
+  const reasonsSec = `<section class="cmp__sec">
+      <h2>Why they were flagged</h2>
+      ${reasonBlocks || '<p class="cmp__none">Nothing was flagged for either product.</p>'}
+    </section>`;
+
   const summary = profileSummary(profile);
   const checkedFor = kind === 'petfood' ? ''
     : `<p class="active-profile">${summary ? `You: <strong>${esc(summary)}</strong>` : 'No profile set, so “You” is a generic check. <button class="link" data-action="member-edit" data-id="me">Set up your profile</button>'}</p>`;
@@ -1943,6 +1962,7 @@ function compareView(): string {
         <h2>Verdict</h2>
         ${verdictRows}
       </section>
+      ${reasonsSec}
     </div>
     ${checkedFor}
     ${pausedNote(kind === 'petfood' ? pets() : kind === 'beauty' ? people() : family)}
