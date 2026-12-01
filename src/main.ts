@@ -19,13 +19,14 @@ import { cutoutFor, type Cutout } from './cutout';
 import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
+import { pinKey } from './engine/pinned';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
 import { PhotoError, explainIngredients, readLabelPhoto, testKey, type AiExplanation } from './data/gemini';
 import { canReadOnDevice, readLabelOnDevice } from './data/ocr';
 import { prewarmScanner, scannerSupported, startScan, type ScanSession } from './scanner';
 import {
-  FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, loadHistory, loadLabel, loadLang, loadProfile, loadStack, loadStats,
+  FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, isPinned, loadHistory, loadLabel, loadLang, loadPinned, loadProfile, pinProduct, unpinProduct, loadStack, loadStats,
   recordScan, forgetLabel, keepHistoryLabels, saveFamily, saveGeminiKey, saveLabel, saveProfile, saveStack, setFlag,
 } from './storage';
 
@@ -201,6 +202,8 @@ let scanRun = 0;
 let scanProblem: 'slow' | 'stalled' | null = null;
 let deleteArmed = false;
 let historyFilter: HistoryFilter = 'all';
+/** The History screen shows either the last 20 scans or the products the user pinned. */
+let historyTab: 'recent' | 'mine' = 'recent';
 let installEvent: InstallEvent | null = null;
 let animateScore = false;
 let keyDraft = '';
@@ -850,14 +853,14 @@ function welcomeView(): string {
     </div>`;
 }
 
-function histRow(e: HistoryEntry, index: number): string {
+function histRow(e: HistoryEntry, index: number, action = 'history-open', when = timeAgo(e.time)): string {
   const kind = kindOf(e.product);
   const verdict = mainVerdict(e.product);
   const score = kind === 'food' ? computeScore(e.product, profile) : null;
   const source =
     (kind !== 'food' ? ` · ${KIND_LABEL[kind].toLowerCase()}` : '') +
     (e.product.source === 'photo' ? ' · label photo' : e.product.source === 'demo' ? ' · demo' : '');
-  return `<button class="hist" data-action="history-open" data-index="${index}">
+  return `<button class="hist" data-action="${action}" data-index="${index}">
     <span class="thumb">
       ${e.product.imageUrl
         ? `<img src="${esc(e.product.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
@@ -866,7 +869,7 @@ function histRow(e: HistoryEntry, index: number): string {
     </span>
     <span class="hist__main">
       <span class="hist__name">${esc(e.product.name)}</span>
-      <span class="hist__time">${VERDICT_SHORT[verdict.level]} · ${esc(timeAgo(e.time))}${source}</span>
+      <span class="hist__time">${VERDICT_SHORT[verdict.level]} · ${esc(when)}${source}</span>
     </span>
     <span class="hist__score ${score ? `band--${bandFor(score.value).key}` : ''}">${score ? score.value : '—'}</span>
   </button>`;
@@ -1020,7 +1023,7 @@ function scanView(): string {
   const recent = history.length
     ? `<section class="recent">
         <div class="section-head"><h2>Recent</h2><button class="link" data-action="nav" data-view="history">See all</button></div>
-        <div class="hist-list">${history.slice(0, 3).map(histRow).join('')}</div>
+        <div class="hist-list">${history.slice(0, 3).map((e, i) => histRow(e, i)).join('')}</div>
       </section>`
     : '';
 
@@ -1590,6 +1593,11 @@ function resultView(): string {
         ${p.barcode ? `<div class="product__code">Barcode ${esc(p.barcode)}</div>` : ''}
         ${sourceBadge}
       </div>
+      ${p.source === 'demo' ? '' : isPinned(p)
+        ? `<p class="pin pin--on">${icon('check')}<span>In My products. Re-checked for recalls and recipe changes when you open Greenlit.</span></p>
+           <button class="btn btn--ghost" data-action="pin-toggle">Remove from My products</button>`
+        : `<button class="btn btn--secondary" data-action="pin-toggle">Add to My products</button>
+           <p class="hint">For things you buy again and again. Kept on this phone, and re-checked for recalls and recipe changes.</p>`}
     </section>
 
     ${kind !== 'food' || formula ? '' : `<section class="card">
@@ -1735,8 +1743,25 @@ function profileView(): string {
 
 function historyView(): string {
   const entries = loadHistory();
+  const mine = loadPinned();
+  const tabs = `<div class="tabs" role="tablist">
+    <button class="tab ${historyTab === 'recent' ? 'is-on' : ''}" role="tab" aria-selected="${historyTab === 'recent'}" data-action="history-tab" data-tab="recent">Recent scans</button>
+    <button class="tab ${historyTab === 'mine' ? 'is-on' : ''}" role="tab" aria-selected="${historyTab === 'mine'}" data-action="history-tab" data-tab="mine">My products${mine.length ? ` · ${mine.length}` : ''}</button>
+  </div>`;
+
+  if (historyTab === 'mine') {
+    return `<h1 class="title">My products</h1>
+      ${tabs}
+      ${mine.length
+        ? `<p class="sub">Kept until you remove them. Each time you open Greenlit they are re-checked for recalls and for a changed ingredient list.</p>
+           <div class="hist-list">${mine.map((i, n) => histRow({ time: i.pinnedAt, product: i.product }, n, 'pinned-open', `saved ${timeAgo(i.pinnedAt)}`)).join('')}</div>`
+        : `<p class="empty">Nothing saved yet. Open a product you buy often and tap “Add to My products”. Greenlit keeps it here and re-checks it for recalls and recipe changes.</p>
+           <button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`}`;
+  }
+
   if (!entries.length) {
     return `<h1 class="title">History</h1>
+      ${tabs}
       <p class="empty">No scans yet. Your last 20 scans will appear here.</p>
       <button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
   }
@@ -1747,6 +1772,7 @@ function historyView(): string {
     .map((e, i) => (matchesFilter(levels[i], historyFilter) ? histRow(e, i) : ''))
     .join('');
   return `<h1 class="title">History</h1>
+    ${tabs}
     <p class="sub">Your last ${entries.length} scan${entries.length > 1 ? 's' : ''}, re-checked against your current profile.</p>
     <div class="chips">${filters.map(([f, l]) => `<button class="chip ${historyFilter === f ? 'is-on' : ''}" data-action="history-filter" data-filter="${f}">${l} ${count(f)}</button>`).join('')}</div>
     <div class="hist-list">${rows || '<p class="empty">Nothing here yet.</p>'}</div>`;
@@ -2070,6 +2096,32 @@ app.addEventListener('click', (ev) => {
     case 'history-open': {
       const entry = loadHistory()[Number(el.dataset.index)];
       if (entry) openResult(entry.product, false);
+      break;
+    }
+    case 'pin-toggle': {
+      const p = current;
+      if (!p || p.source === 'demo') break;
+      if (isPinned(p)) {
+        unpinProduct(pinKey(p));
+        render();
+        showToast(`${p.name} removed from My products`, () => {
+          pinProduct(p);
+          if (view === 'result' || view === 'history') render();
+        });
+      } else {
+        pinProduct(p);
+        render();
+        showToast(`${p.name} added to My products`);
+      }
+      break;
+    }
+    case 'history-tab':
+      historyTab = el.dataset.tab === 'mine' ? 'mine' : 'recent';
+      render();
+      break;
+    case 'pinned-open': {
+      const item = loadPinned()[Number(el.dataset.index)];
+      if (item) openResult(item.product, false);
       break;
     }
     case 'history-filter':

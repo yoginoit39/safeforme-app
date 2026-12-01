@@ -1,20 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearStore } from './localstorage';
 import type { ProductData } from '../src/types';
 
-// Like the real thing: stored keys are the object's own properties, the methods are inherited.
-const store: Record<string, string> = Object.create({
-  getItem(k: string) { return Object.prototype.hasOwnProperty.call(this, k) ? (this as Record<string, string>)[k] : null; },
-  setItem(k: string, v: string) { (this as Record<string, string>)[k] = v; },
-  removeItem(k: string) { delete (this as Record<string, string>)[k]; },
-});
-vi.stubGlobal('localStorage', store);
 
 import { addHistory, deleteAllData, forgetLabel, keepHistoryLabels, loadHistory, loadLabel, loadLabels, saveLabel } from '../src/storage';
 
 const photo = (barcode: string, name = 'Granola'): ProductData => ({ barcode, name, allergens: [], traces: [], labels: [], ingredientsText: 'oats, honey', source: 'photo' });
 const food = (barcode: string): ProductData => ({ barcode, name: `Food ${barcode}`, allergens: [], traces: [], labels: [], source: 'openfoodfacts' });
 
-beforeEach(() => Object.keys(store).forEach((k) => delete store[k]));
+beforeEach(clearStore);
 
 describe('labels photographed for a barcode', () => {
   it('are kept after the product has left the 20-item history', () => {

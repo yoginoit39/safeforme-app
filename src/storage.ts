@@ -1,4 +1,5 @@
 import { isLang } from './lang';
+import { pinKey, type Alert, type Pinned } from './engine/pinned';
 import { EMPTY_PROFILE, type HistoryEntry, type Member, type ProductData, type Profile, type StackItem } from './types';
 
 /** Everything the app remembers lives in this browser's localStorage. Nothing is sent anywhere. */
@@ -13,6 +14,8 @@ const KEYS = {
   lang: 'safescan.lang.v1',
   stack: 'safescan.stack.v1',
   labels: 'safescan.labels.v1',
+  pinned: 'safescan.pinned.v1',
+  alerts: 'safescan.alerts.v1',
 } as const;
 
 const HISTORY_LIMIT = 20;
@@ -187,3 +190,31 @@ export function keepHistoryLabels(): void {
   for (const p of found.reverse()) kept[p.barcode!] = p; // newest wins
   write(KEYS.labels, kept);
 }
+
+/** "My products": pinned by the user, kept until they unpin, with no limit. On this device only. */
+export function loadPinned(): Pinned[] {
+  const list = read<Partial<Pinned>[]>(KEYS.pinned);
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((i) => i && i.product && typeof i.product.name === 'string' && typeof i.pinnedAt === 'number')
+    .map((i) => ({ product: i.product!, pinnedAt: i.pinnedAt!, checkedAt: typeof i.checkedAt === 'number' ? i.checkedAt : undefined, recallSeen: typeof i.recallSeen === 'string' ? i.recallSeen : undefined }));
+}
+export const savePinned = (pinned: Pinned[]) => write(KEYS.pinned, pinned);
+export const isPinned = (product: ProductData) => loadPinned().some((i) => pinKey(i.product) === pinKey(product));
+export function pinProduct(product: ProductData, now = Date.now()): void {
+  const rest = loadPinned().filter((i) => pinKey(i.product) !== pinKey(product));
+  // Freshly looked at, so it is not re-checked again straight away.
+  savePinned([{ product, pinnedAt: now, checkedAt: now }, ...rest]);
+}
+export function unpinProduct(key: string): void {
+  savePinned(loadPinned().filter((i) => pinKey(i.product) !== key));
+  saveAlerts(loadAlerts().filter((a) => a.key !== key));
+}
+
+/** Recall and recipe alerts for pinned products, shown on the home screen until dismissed. */
+export function loadAlerts(): Alert[] {
+  const list = read<Partial<Alert>[]>(KEYS.alerts);
+  if (!Array.isArray(list)) return [];
+  return list.filter((a): a is Alert => !!a && typeof a.id === 'string' && typeof a.key === 'string' && typeof a.text === 'string' && (a.kind === 'recall' || a.kind === 'recipe'));
+}
+export const saveAlerts = (alerts: Alert[]) => write(KEYS.alerts, alerts.slice(0, 50));
