@@ -209,6 +209,8 @@ let current: ProductData | null = null;
 let compareFirst: ProductData | null = null;
 /** The two products on the compare screen. */
 let comparing: { a: ProductData; b: ProductData } | null = null;
+/** History screen: the products ticked for a comparison, or null when not picking. */
+let picking: string[] | null = null;
 let notice: Notice | null = null;
 let busy: string | null = null;
 let scanning = false;
@@ -336,6 +338,7 @@ function go(next: View, keepNotice = false, fromBackButton = false) {
   stopScanner();
   if (!keepNotice) notice = null;
   deleteArmed = false;
+  if (next !== 'history') picking = null;
   view = next;
   // Each screen is a history entry, so the phone's Back button steps back through the app instead of closing it.
   if (!fromBackButton && history.state?.view !== next) history.pushState({ view: next }, '');
@@ -956,13 +959,19 @@ function welcomeView(): string {
 
 function histRow(e: HistoryEntry, index: number, action = 'history-open', when = timeAgo(e.time)): string {
   const kind = kindOf(e.product);
+  // While two products are being picked for a comparison, a row is a tick box instead of a link.
+  const pick = view === 'history' && picking !== null;
+  const picked = pick && picking!.includes(pinKey(e.product));
+  const attrs = pick
+    ? `class="hist ${picked ? 'is-picked' : ''}" data-action="pick-toggle" data-key="${esc(pinKey(e.product))}" aria-pressed="${picked}"`
+    : `class="hist" data-action="${action}" data-index="${index}"`;
   if (kind === 'medicine') {
-    // No verdict dot and no score for a medicine.
-    return `<button class="hist" data-action="${action}" data-index="${index}">
+    // No verdict dot and no score for a medicine, and medicines are never compared.
+    return `<button ${attrs} ${pick ? 'disabled' : ''}>
       <span class="thumb"><b>${esc(e.product.name.charAt(0).toUpperCase())}</b></span>
       <span class="hist__main">
         <span class="hist__name">${esc(e.product.name)}</span>
-        <span class="hist__time">Medicine · label text only · ${esc(when)}</span>
+        <span class="hist__time">Medicine · label text only · ${pick ? 'not compared' : esc(when)}</span>
       </span>
       <span class="hist__score">—</span>
     </button>`;
@@ -972,7 +981,7 @@ function histRow(e: HistoryEntry, index: number, action = 'history-open', when =
   const source =
     (kind !== 'food' ? ` · ${KIND_LABEL[kind].toLowerCase()}` : '') +
     (e.product.source === 'photo' ? ' · label photo' : e.product.source === 'demo' ? ' · demo' : '');
-  return `<button class="hist" data-action="${action}" data-index="${index}">
+  return `<button ${attrs}>
     <span class="thumb">
       ${e.product.imageUrl
         ? `<img src="${esc(e.product.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
@@ -1970,9 +1979,23 @@ function historyView(): string {
     <button class="tab ${historyTab === 'mine' ? 'is-on' : ''}" role="tab" aria-selected="${historyTab === 'mine'}" data-action="history-tab" data-tab="mine">My products${mine.length ? ` · ${mine.length}` : ''}</button>
   </div>`;
 
+  // Two products from either list can be ticked and compared.
+  const total = new Set([...entries.map((e) => pinKey(e.product)), ...mine.map((i) => pinKey(i.product))]).size;
+  const pickBar = compareFirst ? compareBar()
+    : picking !== null
+      ? `<div class="cmpbar cmpbar--pick" role="status">
+          <p>Tap two products to compare. <strong>${picking.length} of 2 picked.</strong></p>
+          <div class="cmpbar__btns">
+            <button class="btn btn--small" data-action="pick-compare" ${picking.length === 2 ? '' : 'disabled'}>Compare</button>
+            <button class="btn btn--small btn--quiet" data-action="pick-cancel">Cancel</button>
+          </div>
+        </div>`
+      : total >= 2 ? `<button class="btn btn--secondary" data-action="pick-start">Compare two products</button>` : '';
+
   if (historyTab === 'mine') {
     return `<h1 class="title">My products</h1>
       ${tabs}
+      ${mine.length ? pickBar : ''}
       ${mine.length
         ? `<p class="sub">Kept until you remove them. Each time you open Greenlit they are re-checked for recalls and for a changed ingredient list.</p>
            <div class="hist-list">${mine.map((i, n) => histRow({ time: i.pinnedAt, product: i.product }, n, 'pinned-open', `saved ${timeAgo(i.pinnedAt)}`)).join('')}</div>`
@@ -1996,6 +2019,7 @@ function historyView(): string {
   return `<h1 class="title">History</h1>
     ${tabs}
     <p class="sub">Your last ${entries.length} scan${entries.length > 1 ? 's' : ''}, re-checked against your current profile.</p>
+    ${pickBar}
     <div class="chips">${filters.map(([f, l]) => `<button class="chip ${historyFilter === f ? 'is-on' : ''}" data-action="history-filter" data-filter="${f}">${l} ${count(f)}</button>`).join('')}</div>
     <div class="hist-list">${rows || '<p class="empty">Nothing here yet.</p>'}</div>`;
 }
@@ -2228,6 +2252,36 @@ app.addEventListener('click', (ev) => {
       compareFirst = null;
       redrawKeepingInput();
       break;
+    case 'pick-start':
+      picking = [];
+      render();
+      break;
+    case 'pick-cancel':
+      picking = null;
+      render();
+      break;
+    case 'pick-toggle': {
+      const key = el.dataset.key ?? '';
+      if (!picking) break;
+      if (picking.includes(key)) picking = picking.filter((k) => k !== key);
+      else if (picking.length < 2) picking = [...picking, key];
+      else {
+        showToast('Two at a time. Untap one to change it.');
+        break;
+      }
+      const top = window.scrollY;
+      render();
+      window.scrollTo(0, top);
+      break;
+    }
+    case 'pick-compare': {
+      const all = [...loadHistory().map((e) => e.product), ...loadPinned().map((i) => i.product)];
+      const [a, b] = (picking ?? []).map((key) => all.find((p) => pinKey(p) === key));
+      if (!a || !b) break;
+      comparing = { a, b };
+      go('compare');
+      break;
+    }
     case 'scan-stop':
       stopScanner();
       render();
@@ -2428,6 +2482,7 @@ app.addEventListener('click', (ev) => {
         current = null;
         compareFirst = null;
         comparing = null;
+        picking = null;
         deleteArmed = false;
         setFlag('onboarded'); // don't replay the welcome screen right after a wipe
         notice = { kind: 'saved', text: 'All your data was deleted from this device.' };

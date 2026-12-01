@@ -844,3 +844,51 @@ test('compare: start from a result, and the next product is the second one', asy
   await lookup(page, '8076800195057');
   await expect(page.locator('.verdict__title')).toBeVisible();
 });
+
+test('compare: pick two products in the history', async ({ page }, info) => {
+  await seed(page, { allergies: ['milk'], rules: [], watch: [], goal: 'none' });
+  await open(page, info);
+  for (const code of ['3017620422003', '5449000000996', '8076800195057']) {
+    await lookup(page, code);
+    await expect(page.locator('.verdict__title')).toBeVisible();
+  }
+  await page.locator('.nav__item[data-view="history"]').click();
+  await page.locator('[data-action="pick-start"]').click();
+  await expect(page.locator('.cmpbar')).toContainText('0 of 2 picked');
+  await expect(page.locator('[data-action="pick-compare"]')).toBeDisabled();
+
+  // Rows tick and untick instead of opening.
+  await page.locator('.hist', { hasText: 'Nutella' }).click();
+  await expect(page.locator('.cmpbar')).toContainText('1 of 2 picked');
+  await page.locator('.hist', { hasText: 'Nutella' }).click();
+  await expect(page.locator('.cmpbar')).toContainText('0 of 2 picked');
+  await page.locator('.hist', { hasText: 'Nutella' }).click();
+  await page.locator('.hist', { hasText: 'Spaghetti' }).click();
+  await expect(page.locator('.hist.is-picked')).toHaveCount(2);
+  await audit(page, info, '63-compare-picking');
+
+  // A third is refused rather than silently swapped.
+  await page.locator('.hist', { hasText: 'Coca-Cola' }).click();
+  await expect(page.locator('.toast')).toContainText('Two at a time');
+  await expect(page.locator('.hist.is-picked')).toHaveCount(2);
+
+  await page.locator('[data-action="pick-compare"]').click();
+  await expect(page.locator('.cmp__name')).toHaveText(['Nutella', 'Spaghetti Nº5']);
+  // The history is unchanged: nothing was scanned.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.history.v1') ?? '[]').length)).toBe(3);
+
+  // Cancelling returns the list to normal: a row opens its result again.
+  await page.locator('.nav__item[data-view="history"]').click();
+  await expect(page.locator('.cmpbar')).toHaveCount(0);
+  await page.locator('[data-action="pick-start"]').click();
+  await page.locator('[data-action="pick-cancel"]').click();
+  await page.locator('.hist', { hasText: 'Coca-Cola' }).click();
+  await expect(page.locator('.verdict__title')).toBeVisible();
+
+  // With a comparison already started from a result, tapping a history row makes it the second product.
+  await page.locator('[data-action="compare-start"]').click();
+  await page.locator('.nav__item[data-view="history"]').click();
+  await expect(page.locator('.cmpbar')).toContainText('Comparing with Coca-Cola Original');
+  await page.locator('.hist', { hasText: 'Spaghetti' }).click();
+  await expect(page.locator('.cmp__name')).toHaveText(['Coca-Cola Original', 'Spaghetti Nº5']);
+});
