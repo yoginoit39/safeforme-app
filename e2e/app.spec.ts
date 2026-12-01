@@ -799,3 +799,48 @@ test('medicine: an over-the-counter medicine shows label text only', async ({ pa
   await expect(page.locator('.notice')).toContainText('only shows over-the-counter medicines');
   await expect(page.locator('.medhead')).toHaveCount(0);
 });
+
+test('compare: start from a result, and the next product is the second one', async ({ page }, info) => {
+  await seed(page, { allergies: ['milk'], rules: [], watch: ['low-sugar'], goal: 'none' });
+  await open(page, info);
+  await lookup(page, '3017620422003');
+  await expect(page.locator('.verdict__title')).toBeVisible();
+  await page.locator('[data-action="compare-start"]').click();
+
+  // Back on the scan screen, with a clear note of what is going on and a way out.
+  await expect(page.locator('.cmpbar')).toContainText('Comparing with Nutella');
+  await audit(page, info, '60-compare-waiting');
+
+  // The same product again is not a comparison.
+  await lookup(page, '3017620422003');
+  await expect(page.locator('.toast')).toContainText('Pick a different one');
+  await expect(page.locator('.cmpbar')).toBeVisible();
+
+  // A second product opens the compare screen, not its own result.
+  await lookup(page, '5449000000996');
+  await expect(page.locator('.view--compare .title')).toHaveText('Side by side');
+  await expect(page.locator('.cmp__name')).toHaveText(['Nutella', 'Coca-Cola Original']);
+  await expect(page.locator('.cmpbar')).toHaveCount(0);
+  // Nothing on the screen names a winner or promises safety.
+  const words = (await page.locator('.view--compare').innerText()).toLowerCase();
+  for (const banned of ['winner', 'better', 'best', 'safer', 'is safe', 'healthier', 'recommend']) expect(words).not.toContain(banned);
+  await audit(page, info, '61-compare');
+
+  // Both are in the history as ordinary scans.
+  const names = await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.history.v1') ?? '[]').map((e: { product: { name: string } }) => e.product.name));
+  expect(names).toEqual(['Coca-Cola Original', 'Nutella']);
+
+  // A food and a cosmetic are not compared: the screen says why.
+  await page.locator('[data-action="compare-again"]').click();
+  await lookup(page, '3600000000017');
+  await expect(page.locator('.view--compare .title')).toHaveText('Can’t compare these two');
+  await expect(page.locator('.view--compare .notice')).toContainText('Nutella is a food and Radiance Night Cream is a cosmetic');
+  await audit(page, info, '62-compare-refused');
+
+  // Cancelling leaves an ordinary scan screen.
+  await page.locator('[data-action="compare-again"]').click();
+  await page.locator('[data-action="compare-cancel"]').click();
+  await expect(page.locator('.cmpbar')).toHaveCount(0);
+  await lookup(page, '8076800195057');
+  await expect(page.locator('.verdict__title')).toBeVisible();
+});

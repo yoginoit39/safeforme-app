@@ -20,6 +20,7 @@ import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
 import { pinKey, type Alert } from './engine/pinned';
+import { sameProduct, whyNotComparable } from './engine/compare';
 import { recheckPinned, type Checker } from './engine/watch';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
@@ -166,7 +167,7 @@ const ALLERGY_SINGULAR: Record<string, string> = { peanuts: 'peanut', 'tree-nuts
 
 // ---------- state ----------
 
-type View = 'welcome' | 'scan' | 'result' | 'profile' | 'history' | 'settings' | 'key';
+type View = 'welcome' | 'scan' | 'result' | 'compare' | 'profile' | 'history' | 'settings' | 'key';
 type Notice = { kind: 'error' | 'info' | 'warn' | 'not-found' | 'saved'; text: string };
 type InstallEvent = Event & { prompt(): Promise<unknown> };
 
@@ -204,6 +205,10 @@ let view: View = loadFlags().onboarded || profileSummary(profile) || loadHistory
 let onboarding = view === 'welcome';
 if (onboarding) editing = 'me';
 let current: ProductData | null = null;
+/** The first product of a comparison, while the second one is still to be scanned, searched or photographed. */
+let compareFirst: ProductData | null = null;
+/** The two products on the compare screen. */
+let comparing: { a: ProductData; b: ProductData } | null = null;
 let notice: Notice | null = null;
 let busy: string | null = null;
 let scanning = false;
@@ -354,6 +359,14 @@ function finishOnboarding() {
 // ---------- actions ----------
 
 function openResult(product: ProductData, fresh: boolean) {
+  if (compareFirst && sameProduct(compareFirst, product)) {
+    // The second product has to be a different one: stay put and say so.
+    busy = null;
+    if (view !== 'scan' && view !== 'history') go('scan');
+    else render();
+    showToast('That’s the product you’re comparing with. Pick a different one.');
+    return;
+  }
   if (ai?.product !== product) ai = null;
   current = product;
   if (fresh) {
@@ -369,8 +382,23 @@ function openResult(product: ProductData, fresh: boolean) {
       navigator.vibrate?.(level === 'not-safe' ? [90, 60, 90] : 30);
     }
   }
+  if (compareFirst) {
+    // This was the second product of a comparison. It was added to the history like any other scan.
+    comparing = { a: compareFirst, b: product };
+    compareFirst = null;
+    go('compare');
+    return;
+  }
   animateScore = true;
   go('result');
+}
+
+/** Starts a comparison from the product on screen: the next product opened is the second one. */
+function startCompare(first: ProductData) {
+  compareFirst = first;
+  comparing = null;
+  go('scan');
+  void beginScan();
 }
 
 /** A barcode goes straight to lookup; anything else is treated as a product name. */
@@ -1055,6 +1083,15 @@ function alertsHtml(): string {
 }
 
 /** Who every scan is checked for, by name. Tapping a name shows what is set for them. */
+/** Shown while the second product of a comparison is still to be picked. */
+function compareBar(): string {
+  if (!compareFirst) return '';
+  return `<div class="cmpbar" role="status">
+    <p>Comparing with <strong>${esc(compareFirst.name)}</strong>. Scan the second product, search for it by name, or photograph its label.</p>
+    <button class="btn btn--small" data-action="compare-cancel">Cancel</button>
+  </div>`;
+}
+
 function scanningForHtml(): string {
   if (!family.length && !fullParts(profile).length) {
     return `<p class="active-profile">No profile yet, so results aren’t personal. <button class="link" data-action="member-edit" data-id="me">Set yours up</button></p>`;
@@ -1132,6 +1169,7 @@ function scanView(): string {
     : `<section class="samples samples--open"><h2>Nothing to scan right now? Try one</h2>${samplesHtml()}</section>`;
 
   return `
+    ${compareBar()}
     ${alertsHtml()}
     <h1 class="title">What’s in it, <em>for you?</em></h1>
     ${profileLine}
@@ -1746,6 +1784,8 @@ function resultView(): string {
         ${p.barcode ? `<div class="product__code">Barcode ${esc(p.barcode)}</div>` : ''}
         ${sourceBadge}
       </div>
+      <button class="btn btn--secondary" data-action="compare-start">Compare with another</button>
+      <p class="hint">Opens the scanner. The next product you scan, search for or photograph is shown side by side with this one.</p>
       <button class="btn btn--secondary" data-action="share">Share this result</button>
       <p class="hint">Sends a picture with the product, a general check and the top reasons. Nothing from your profile is on it.</p>
       ${p.source === 'demo' ? '' : isPinned(p)
@@ -1775,6 +1815,29 @@ function resultView(): string {
     </footer>
 
     <div class="actionbar"><button class="btn btn--primary btn--big" data-action="scan-next">Scan next product</button></div>`;
+}
+
+// ---------- compare ----------
+
+function compareView(): string {
+  const c = comparing;
+  if (!c) return `<p class="empty">Nothing to compare yet.</p><button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
+  const why = whyNotComparable(c.a, c.b);
+  const heads = `<div class="cmp__row cmp__heads">${[c.a, c.b].map((p) => `<div class="cmp__head"><strong class="cmp__name">${esc(p.name)}</strong></div>`).join('')}</div>`;
+  const again = `<div class="cmp__after">
+      <button class="btn btn--secondary" data-action="compare-again">Compare ${esc(c.a.name)} with something else</button>
+      <button class="btn btn--primary" data-action="scan-next">Scan next product</button>
+    </div>`;
+  if (why) {
+    return `<h1 class="title">Can’t compare these two</h1>
+      <div class="cmp">${heads}</div>
+      <div class="notice notice--info" role="status">${esc(why)}</div>
+      ${again}`;
+  }
+  return `<h1 class="title">Side by side</h1>
+    <p class="sub">The same checks for both. Greenlit does not pick one for you.</p>
+    <div class="cmp">${heads}</div>
+    ${again}`;
 }
 
 function check(name: string, value: string, label: string, hint: string | undefined, checked: boolean, type = 'checkbox'): string {
@@ -2068,11 +2131,12 @@ function render() {
     view === 'welcome' ? welcomeView()
     : view === 'scan' ? scanView()
     : view === 'result' ? resultView()
+    : view === 'compare' ? compareView()
     : view === 'profile' ? profileView()
     : view === 'history' ? historyView()
     : view === 'key' ? keyView()
     : settingsView();
-  const activeTab = view === 'result' ? 'scan' : view === 'key' ? 'settings' : view;
+  const activeTab = view === 'result' || view === 'compare' ? 'scan' : view === 'key' ? 'settings' : view;
   const chrome = !onboarding;
   app.innerHTML = `
     ${view === 'welcome' ? '' : `<header class="top"><span class="logo-mark">${icon('check')}</span><span class="logo">Greenlit</span></header>`}
@@ -2153,6 +2217,16 @@ app.addEventListener('click', (ev) => {
     case 'scan-next':
       go('scan');
       void beginScan();
+      break;
+    case 'compare-start':
+      if (current && kindOf(current) !== 'medicine') startCompare(current);
+      break;
+    case 'compare-again':
+      if (comparing) startCompare(comparing.a);
+      break;
+    case 'compare-cancel':
+      compareFirst = null;
+      redrawKeepingInput();
       break;
     case 'scan-stop':
       stopScanner();
@@ -2352,6 +2426,8 @@ app.addEventListener('click', (ev) => {
         hideToast();
         search = null;
         current = null;
+        compareFirst = null;
+        comparing = null;
         deleteArmed = false;
         setFlag('onboarded'); // don't replay the welcome screen right after a wipe
         notice = { kind: 'saved', text: 'All your data was deleted from this device.' };
@@ -2422,7 +2498,7 @@ window.addEventListener('popstate', (ev) => {
     });
     return;
   }
-  const allowed = (target !== 'welcome' || onboarding) && (target !== 'result' || current !== null);
+  const allowed = (target !== 'welcome' || onboarding) && (target !== 'result' || current !== null) && (target !== 'compare' || comparing !== null);
   go(allowed ? target : 'scan', false, true);
 });
 history.replaceState({ view }, '');
