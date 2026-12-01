@@ -19,15 +19,16 @@ import { cutoutFor, type Cutout } from './cutout';
 import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
-import { pinKey } from './engine/pinned';
+import { pinKey, type Alert } from './engine/pinned';
+import { recheckPinned, type Checker } from './engine/watch';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
 import { PhotoError, explainIngredients, readLabelPhoto, testKey, type AiExplanation } from './data/gemini';
 import { canReadOnDevice, readLabelOnDevice } from './data/ocr';
 import { prewarmScanner, scannerSupported, startScan, type ScanSession } from './scanner';
 import {
-  FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, isPinned, loadHistory, loadLabel, loadLang, loadPinned, loadProfile, pinProduct, unpinProduct, loadStack, loadStats,
-  recordScan, forgetLabel, keepHistoryLabels, saveFamily, saveGeminiKey, saveLabel, saveProfile, saveStack, setFlag,
+  FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, isPinned, loadAlerts, loadHistory, loadLabel, loadLang, loadPinned, loadProfile, pinProduct, unpinProduct, loadStack, loadStats,
+  recordScan, forgetLabel, keepHistoryLabels, saveFamily, saveAlerts, saveGeminiKey, saveLabel, savePinned, saveProfile, saveStack, setFlag,
 } from './storage';
 
 // ---------- constants ----------
@@ -748,6 +749,62 @@ function redrawKeepingInput() {
   render();
   const input = document.getElementById('barcode-input') as HTMLInputElement | null;
   if (input && typed) input.value = typed;
+}
+
+// ---------- My products: the re-check on opening the app ----------
+
+/** Everyone a pinned product is checked for. Runs on this phone; nothing about the profile is sent anywhere. */
+const watchChecker: Checker = (p) => {
+  const kind = kindOf(p);
+  if (kind === 'petfood') return [{ who: 'Your pets', verdict: petFoodVerdict(p) }];
+  return [
+    { who: 'You', verdict: verdictForPerson(p, profile) },
+    ...people().map((m) => ({ who: m.name, verdict: verdictForPerson(p, m.profile, m.age ?? 'adult') })),
+    ...(kind === 'food' || kind === 'supplement' ? pets().map((m) => ({ who: m.name, verdict: computePetVerdict(p, m.kind as Species) })) : []),
+  ];
+};
+
+let rechecking = false;
+/**
+ * Re-checks pinned products for recalls and changed recipes. Slow on purpose: a few products per
+ * start, one at a time with a pause, each at most twice a day. The databases are free and shared.
+ */
+async function recheckMyProducts() {
+  if (rechecking || navigator.onLine === false) return;
+  const list = loadPinned();
+  if (!list.length) return;
+  rechecking = true;
+  const alerts = loadAlerts();
+  const written = new Set(alerts.map((a) => a.id));
+  try {
+    const raised = await recheckPinned(list, alerts, {
+      now: Date.now,
+      fetchProduct: async (p) => {
+        const kind = kindOf(p);
+        const result = kind === 'beauty' || kind === 'petfood' ? await lookupIn(p.barcode!, kind) : await lookupBarcode(p.barcode!);
+        return result.status === 'found' ? result.product : null;
+      },
+      fetchRecall: recallFor,
+      check: watchChecker,
+      wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+      save: (checked, all) => {
+        // The user may have pinned, unpinned or dismissed something while this ran: only update what is still there.
+        const updated = new Map(checked.map((i) => [pinKey(i.product), i]));
+        savePinned(loadPinned().map((i) => updated.get(pinKey(i.product)) ?? i));
+        const stillPinned = new Set(loadPinned().map((i) => pinKey(i.product)));
+        const fresh = all.filter((a) => !written.has(a.id) && stillPinned.has(a.key));
+        if (fresh.length) {
+          fresh.forEach((a) => written.add(a.id));
+          saveAlerts([...fresh, ...loadAlerts().filter((a) => !fresh.some((f) => f.key === a.key && f.kind === a.kind))]);
+        }
+      },
+    });
+    // Show a new alert straight away, unless that would disturb the camera or something being typed.
+    const typing = (document.getElementById('barcode-input') as HTMLInputElement | null)?.value;
+    if (raised.length && view === 'scan' && !scanning && !busy && !typing) render();
+  } finally {
+    rechecking = false;
+  }
 }
 
 // ---------- messages that sit above the screen ----------
@@ -2228,6 +2285,8 @@ document.addEventListener('visibilitychange', () => {
     stopScanner();
     render();
   }
+  // Coming back to the app counts as opening it: pinned products that are due get re-checked.
+  if (!document.hidden) void recheckMyProducts();
 });
 
 window.addEventListener('popstate', (ev) => {
@@ -2268,6 +2327,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNativeApp()) {
 }
 
 render();
+
+// Each time the app opens, once the first screen is up: re-check "My products".
+setTimeout(() => void recheckMyProducts(), 2500);
 
 // Local development only: http://localhost:<port>/#selftest runs a real label-photo check with the saved key.
 if (import.meta.env.DEV && location.hash === '#selftest') void import('./selftest').then((m) => m.runSelfTest());
