@@ -28,6 +28,9 @@ export function mapUsdaFood(barcode: string, f: Record<string, any>): ProductDat
   }
   const ingredients = typeof f.ingredients === 'string' && f.ingredients.trim() ? f.ingredients.trim() : undefined;
   const name = typeof f.description === 'string' && f.description.trim() ? titleCase(f.description.trim()) : 'Unnamed product';
+  // Branded foods give the serving in grams or millilitres, plus the pack's own wording ("2 cookies").
+  const size = typeof f.servingSize === 'number' && Number.isFinite(f.servingSize) && /^(g|grm|ml|mlt)$/i.test(String(f.servingSizeUnit ?? '').trim()) ? f.servingSize : undefined;
+  const household = typeof f.householdServingFullText === 'string' && f.householdServingFullText.trim() ? f.householdServingFullText.trim().toLowerCase().slice(0, 40) : undefined;
   const brand = [f.brandName, f.brandOwner].find((b) => typeof b === 'string' && b.trim());
   return {
     barcode,
@@ -38,6 +41,8 @@ export function mapUsdaFood(barcode: string, f: Record<string, any>): ProductDat
     traces: [],
     labels: [],
     nutriments: Object.keys(nutriments).length ? nutriments : undefined,
+    servingGrams: size !== undefined && size > 0 && size <= 2000 ? size : undefined,
+    servingText: household,
     kind: 'food',
     source: 'usda',
   };

@@ -1,4 +1,4 @@
-import type { ProductData, ProductKind, Profile, Verdict } from '../types';
+import type { Nutriments, ProductData, ProductKind, Profile, Verdict } from '../types';
 import { pinKey } from './pinned';
 import { allergyNeeds } from './verdict';
 
@@ -126,4 +126,102 @@ export function alignReasons(a: string[], b: string[]): ReasonRow[] {
   });
   // Shared subjects first, then what only one of them has: differences end up together.
   return [...rows.filter((r) => r.a && r.b), ...rows.filter((r) => r.a && !r.b), ...rows.filter((r) => !r.a)];
+}
+
+/** Someone the comparison is for: the user or a family member. */
+export type Person = { name: string; profile: Profile };
+
+type NumberDef = {
+  key: keyof Nutriments;
+  label: string;
+  unit: string;
+  /** Stored values are multiplied by this for display (caffeine is stored in grams, shown in mg). */
+  scale?: number;
+  /** Which direction a profile makes the better one, if it makes either. */
+  wants?: (p: Profile) => 'lower' | 'higher' | null;
+};
+
+const has = (list: string[], ...ids: string[]) => ids.some((id) => list.includes(id));
+
+/** The numbers, and the only profile choices that make one direction of a number matter. */
+const NUMBERS: NumberDef[] = [
+  { key: 'sugars', label: 'Sugar', unit: 'g', wants: (p) => (has(p.watch, 'sugar-strict', 'low-sugar', 'no-added-sugar') ? 'lower' : null) },
+  { key: 'salt', label: 'Salt', unit: 'g', wants: (p) => (has(p.watch, 'low-salt') ? 'lower' : null) },
+  { key: 'saturatedFat', label: 'Saturated fat', unit: 'g', wants: (p) => (has(p.watch, 'cholesterol') ? 'lower' : null) },
+  { key: 'carbs', label: 'Carbs', unit: 'g', wants: (p) => (has(p.watch, 'low-carb') ? 'lower' : null) },
+  { key: 'kcal', label: 'Energy', unit: 'kcal', wants: (p) => (p.goal === 'lose-weight' ? 'lower' : null) },
+  { key: 'fat', label: 'Fat', unit: 'g', wants: (p) => (p.goal === 'lose-weight' ? 'lower' : null) },
+  { key: 'protein', label: 'Protein', unit: 'g', wants: (p) => (p.goal === 'build-muscle' ? 'higher' : null) },
+  { key: 'caffeine', label: 'Caffeine', unit: 'mg', scale: 1000, wants: (p) => (has(p.watch, 'no-caffeine') || has(p.rules, 'alcohol-caffeine') ? 'lower' : null) },
+  { key: 'fiber', label: 'Fiber', unit: 'g' },
+];
+
+export type NumberRow = {
+  key: keyof Nutriments;
+  label: string;
+  unit: string;
+  /** Per 100 g (or 100 ml), so the two are comparable. Undefined when the product does not list it. */
+  a?: number;
+  b?: number;
+  /** The same amount in one serving, when the product has a serving size. */
+  aServing?: number;
+  bServing?: number;
+  /** Set only when a profile makes one direction matter. */
+  wants?: 'lower' | 'higher';
+  /** Whose profile makes it matter. */
+  for: string[];
+  /** The product marked as the lower (or higher) one. Never set for a product with no ingredient list. */
+  mark?: 'a' | 'b';
+};
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The nutrition numbers of two foods, side by side. Rows a profile cares about come first.
+ * A mark says which one is lower or higher, never which one to buy, and only where a profile
+ * makes that direction the one that matters.
+ */
+export function numberRows(a: ProductData, b: ProductData, people: Person[]): { matter: NumberRow[]; other: NumberRow[] } {
+  const matter: NumberRow[] = [];
+  const other: NumberRow[] = [];
+  for (const def of NUMBERS) {
+    const scale = def.scale ?? 1;
+    const read = (p: ProductData) => {
+      const v = p.nutriments?.[def.key];
+      return v === undefined ? undefined : round(v * scale);
+    };
+    const perServing = (p: ProductData, v: number | undefined) => (v !== undefined && p.servingGrams ? round((v * p.servingGrams) / 100) : undefined);
+    const va = read(a);
+    const vb = read(b);
+    if (va === undefined && vb === undefined) continue;
+    const caring = people.filter((who) => def.wants?.(who.profile));
+    const wants = caring.length ? def.wants!(caring[0].profile)! : undefined;
+    const row: NumberRow = { key: def.key, label: def.label, unit: def.unit, a: va, b: vb, aServing: perServing(a, va), bServing: perServing(b, vb), wants, for: caring.map((who) => who.name) };
+    if (wants && va !== undefined && vb !== undefined && va !== vb) {
+      const side = (wants === 'lower') === (va < vb) ? 'a' : 'b';
+      if (!missingList(side === 'a' ? a : b)) row.mark = side;
+    }
+    (wants ? matter : other).push(row);
+  }
+  return { matter, other };
+}
+
+export type FactRow = { label: string; a?: string; b?: string };
+
+/** Supplement Facts of two supplements, per serving as printed. No direction is marked: more is not better. */
+export function factRows(a: ProductData, b: ProductData): FactRow[] {
+  const key = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const rows = new Map<string, FactRow>();
+  const amount = (n: number, unit: string) => `${round(n)} ${unit}`;
+  for (const [side, p] of [['a', a], ['b', b]] as const) {
+    for (const fact of p.supplement?.facts ?? []) {
+      const k = key(fact.name);
+      const row = rows.get(k) ?? { label: fact.name.replace(/\s*\(.*?\)/g, '').trim() || fact.name };
+      row[side] ??= amount(fact.amount, fact.unit);
+      rows.set(k, row);
+    }
+  }
+  const all = [...rows.values()];
+  // What both list comes first, so the amounts can be read across.
+  return [...all.filter((r) => r.a && r.b), ...all.filter((r) => !(r.a && r.b))];
 }

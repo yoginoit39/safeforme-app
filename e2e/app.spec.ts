@@ -832,6 +832,12 @@ test('compare: start from a result, and the next product is the second one', asy
   const reasons = page.locator('.cmp__sec', { hasText: 'Why they were flagged' }).locator('.cmp__row');
   await expect(reasons.nth(0).locator('.cmp__cell')).toHaveText([/Very high in sugar .* 56\.3g/, /High in sugar .* 10\.9g/]);
   await expect(reasons.nth(1).locator('.cmp__cell')).toHaveText([/Contains milk/, 'Not flagged for this']);
+  // The numbers: sugar matters for this profile, so it comes first and the lower one is marked. Nothing else is.
+  const numbers = page.locator('.cmp__sec', { hasText: 'The numbers' });
+  await expect(numbers.locator('.cmp__who').first()).toContainText('Sugar · lower is marked, for You');
+  await expect(numbers.locator('.cmp__row').first().locator('.cmp__cell')).toHaveText([/^\s*56\.3 g\s*$/, /10\.9 g\s+Lower\s+36 g per serving \(1 can \(330 ml\)\)/]);
+  await expect(numbers.locator('.cmp__mark')).toHaveCount(1);
+  await expect(numbers).toContainText('Other numbers');
   // Nothing on the screen names a winner or promises safety.
   const words = (await page.locator('.view--compare').innerText()).toLowerCase();
   for (const banned of ['winner', 'better', 'best', 'safer', 'is safe', 'healthier', 'recommend']) expect(words).not.toContain(banned);
@@ -927,8 +933,7 @@ test('compare: a label photo and a name-search hit can be either side', async ({
   await snap();
   await expect(page.locator('.tag--photo')).toBeVisible({ timeout: 20_000 });
   await page.locator('[data-action="compare-start"]').click();
-  await page.locator('#barcode-input').fill('cream');
-  await page.locator('form[data-form="barcode"] button[type=submit]').click();
+  await lookup(page, 'cream');
   await page.locator('.search .hist', { hasText: 'Spaghetti' }).click();
   await expect(page.locator('.cmp__name')).toHaveText(['Gummy Sweets', 'Spaghetti Nº5']);
 
@@ -990,6 +995,9 @@ test('compare: a verdict row for everyone, allergens on top, missing lists said 
   const second = await page.locator('.cmp__head').nth(1).boundingBox();
   expect(Math.abs(missing!.x - second!.x)).toBeLessThan(2);
   await expect(row(0).nth(1)).toHaveText('Check the label');
+  // It has no numbers either, and nothing is marked against it.
+  await expect(page.locator('.cmp__sec', { hasText: 'The numbers' }).locator('.cmp__row').first().locator('.cmp__cell').nth(1)).toHaveText('Not listed');
+  await expect(page.locator('.cmp__mark')).toHaveCount(0);
   // Its empty reason boxes say it could not be checked, not that it is clear.
   await expect(page.locator('.cmp__sec', { hasText: 'Why they were flagged' }).locator('.cmp__cell--none').first()).toHaveText('Could not be checked: no ingredient list');
   await audit(page, info, '66-compare-missing-list');

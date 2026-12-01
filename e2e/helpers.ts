@@ -10,7 +10,7 @@ const PRODUCTS: Record<string, object> = {
     nutriments: { sugars_100g: 56.3, salt_100g: 0.107, 'saturated-fat_100g': 10.6, fat_100g: 30.9, proteins_100g: 6.3, 'energy-kcal_100g': 539 },
   },
   '5449000000996': {
-    product_name: 'Coca-Cola Original', brands: 'Coca-Cola', image_small_url: 'https://images.openfoodfacts.org/tall.svg',
+    product_name: 'Coca-Cola Original', brands: 'Coca-Cola', image_small_url: 'https://images.openfoodfacts.org/tall.svg', serving_quantity: 330, serving_size: '1 can (330 ml)',
     ingredients_text: 'Carbonated water, sugar, colour (caramel E150d), phosphoric acid, natural flavourings including caffeine',
     allergens_tags: [], traces_tags: [], labels_tags: [], nutriscore_grade: 'e', nova_group: 4,
     nutriments: { sugars_100g: 10.9, salt_100g: 0, fat_100g: 0, proteins_100g: 0, 'energy-kcal_100g': 44 },

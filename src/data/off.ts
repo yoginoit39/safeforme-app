@@ -22,7 +22,7 @@ export const HOSTS: Record<OffKind, string> = {
 const SOURCES = { food: 'openfoodfacts', beauty: 'openbeautyfacts', petfood: 'openpetfoodfacts', supplement: 'openfoodfacts' } as const;
 
 const BASE_FIELDS = [
-  'product_name', 'brands', 'quantity', 'image_small_url', 'image_front_url', 'ingredients_text', 'ingredients_text_en', 'lc', 'ingredients',
+  'product_name', 'brands', 'quantity', 'serving_quantity', 'serving_size', 'image_small_url', 'image_front_url', 'ingredients_text', 'ingredients_text_en', 'lc', 'ingredients',
   'allergens_tags', 'traces_tags', 'labels_tags', 'nutriscore_grade', 'nova_group', 'nutriments', 'categories_tags', 'countries_tags', 'last_image_t', 'last_modified_t', 'ingredients_n', 'unknown_ingredients_n', 'unique_scans_n',
 ];
 const fieldsFor = (lang: string) => [...BASE_FIELDS, `product_name_${lang}`, `ingredients_text_${lang}`].join(',');
@@ -94,6 +94,7 @@ export function mapOffProduct(barcode: string, p: Record<string, any>, kind: Off
   // The database's own parse tells real ingredient names from packaging small print typed after them.
   const list = ingredientsShown ? parseIngredients(ingredientsShown, knownFromParse(p.ingredients)) : null;
 
+  const serving = num(p.serving_quantity);
   const grade = str(p.nutriscore_grade)?.toLowerCase();
   const nova = num(p.nova_group);
 
@@ -119,6 +120,8 @@ export function mapOffProduct(barcode: string, p: Record<string, any>, kind: Off
     nutriscoreGrade: grade && /^[a-e]$/.test(grade) ? grade : undefined,
     novaGroup: nova,
     nutriments: hasNutriments ? nutriments : undefined,
+    servingGrams: serving !== undefined && serving > 0 && serving <= 2000 ? serving : undefined,
+    servingText: str(p.serving_size)?.slice(0, 40),
     categories: stripPrefix(p.categories_tags),
     countries: stripPrefix(p.countries_tags).slice(0, 6),
     popularity: num(p.unique_scans_n),
@@ -251,6 +254,10 @@ export function fillFromUsda(product: ProductData, usda: ProductData): void {
   product.dataDate = undefined;
   product.ingredientsFrom = 'usda';
   if (!product.nutriments && usda.nutriments) product.nutriments = usda.nutriments;
+  if (!product.servingGrams && usda.servingGrams) {
+    product.servingGrams = usda.servingGrams;
+    product.servingText = usda.servingText;
+  }
 }
 
 /** Looks a product up in one named database: used when the user picked it from a name search. */

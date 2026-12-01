@@ -20,7 +20,7 @@ import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
 import { pinKey, type Alert } from './engine/pinned';
-import { alignReasons, allergenReasons, compareKey, missingList, sameProduct, whyNotComparable } from './engine/compare';
+import { alignReasons, allergenReasons, compareKey, factRows, numberRows, type NumberRow, missingList, sameProduct, whyNotComparable } from './engine/compare';
 import { recheckPinned, type Checker } from './engine/watch';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
@@ -1948,6 +1948,51 @@ function compareView(): string {
       ${reasonBlocks || '<p class="cmp__none">Nothing was flagged for either product.</p>'}
     </section>`;
 
+  // The numbers, per 100 g so the two are comparable, with a serving beside it when the pack gives one.
+  const persons = [{ name: 'You', profile }, ...activePeople().map((m) => ({ name: m.name, profile: m.profile }))];
+  const numberCell = (row: NumberRow, side: 'a' | 'b', p: ProductData) => {
+    const value = row[side];
+    if (value === undefined) return `<div class="cmp__cell cmp__cell--none">Not listed</div>`;
+    const serving = row[`${side}Serving`];
+    const marked = row.mark === side;
+    return `<div class="cmp__cell cmp__num ${marked ? 'cmp__num--marked' : ''}">
+      <strong>${esc(fmt(value))} ${row.unit}</strong>
+      ${marked ? `<span class="cmp__mark">${row.wants === 'higher' ? 'Higher' : 'Lower'}</span>` : ''}
+      ${serving !== undefined ? `<small>${esc(fmt(serving))} ${row.unit} per serving (${esc(p.servingText ?? `${fmt(p.servingGrams!)} g`)})</small>` : ''}
+    </div>`;
+  };
+  const numberRow = (row: NumberRow) => `
+    <h3 class="cmp__who">${row.label}${row.wants ? ` <small>· ${row.wants} is marked, for ${esc(row.for.join(', '))}</small>` : ''}</h3>
+    ${pair([numberCell(row, 'a', c.a), numberCell(row, 'b', c.b)])}`;
+  let numbersSec = '';
+  if (kind === 'food') {
+    const { matter, other } = numberRows(c.a, c.b, persons);
+    const anyServing = sides.some((p) => p.servingGrams);
+    const noMark = sides.some(missingList) ? '<p class="cmp__note">A product with no ingredient list is never the marked one.</p>' : '';
+    numbersSec = `<section class="cmp__sec">
+      <h2>The numbers</h2>
+      ${matter.length + other.length === 0 ? '<p class="cmp__none">Neither product lists nutrition numbers.</p>' : `
+        <p class="cmp__note">Per 100 g, or per 100 ml for a drink, so the two can be compared.${anyServing ? ' One serving is shown underneath where the pack gives a serving size.' : ''}</p>
+        ${matter.length
+          ? `${matter.map(numberRow).join('')}
+             <p class="cmp__note">“Lower” and “Higher” only say which number is which. They are shown only where a profile makes that direction matter.</p>
+             ${noMark}`
+          : '<p class="cmp__note">Nothing in the profile makes a higher or lower number matter, so nothing is marked.</p>'}
+        ${other.length ? `${matter.length ? '<h3 class="cmp__sub">Other numbers</h3>' : ''}${other.map(numberRow).join('')}` : ''}`}
+    </section>`;
+  } else if (kind === 'supplement') {
+    const facts = factRows(c.a, c.b);
+    const servingOf = (p: ProductData) => `<div class="cmp__cell cmp__num"><strong>${esc(p.supplement?.serving ?? 'Not listed')}</strong>${p.supplement?.perDay ? `<small>up to ${p.supplement.perDay} a day on the label</small>` : ''}</div>`;
+    numbersSec = `<section class="cmp__sec">
+      <h2>Supplement facts</h2>
+      ${facts.length === 0 ? '<p class="cmp__none">Neither product lists its amounts.</p>' : `
+        <p class="cmp__note">Per serving, as printed on each label. Servings differ, so check them first. More of something is not better, so nothing is marked.</p>
+        <h3 class="cmp__who">One serving</h3>
+        ${pair(sides.map(servingOf))}
+        ${facts.map((r) => `<h3 class="cmp__who">${esc(r.label)}</h3>${pair([r.a, r.b].map((v) => (v ? `<div class="cmp__cell cmp__num"><strong>${esc(v)}</strong></div>` : '<div class="cmp__cell cmp__cell--none">Not listed</div>')))}`).join('')}`}
+    </section>`;
+  }
+
   const summary = profileSummary(profile);
   const checkedFor = kind === 'petfood' ? ''
     : `<p class="active-profile">${summary ? `You: <strong>${esc(summary)}</strong>` : 'No profile set, so “You” is a generic check. <button class="link" data-action="member-edit" data-id="me">Set up your profile</button>'}</p>`;
@@ -1963,6 +2008,7 @@ function compareView(): string {
         ${verdictRows}
       </section>
       ${reasonsSec}
+      ${numbersSec}
     </div>
     ${checkedFor}
     ${pausedNote(kind === 'petfood' ? pets() : kind === 'beauty' ? people() : family)}

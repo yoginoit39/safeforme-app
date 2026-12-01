@@ -83,6 +83,10 @@ export type ProductData = {
   nutriscoreGrade?: string;
   novaGroup?: number;
   nutriments?: Nutriments;
+  /** Weight of one serving in grams (or millilitres for a drink), when the database gives one. */
+  servingGrams?: number;
+  /** The serving as the pack words it, e.g. "2 cookies (30 g)". */
+  servingText?: string;
   photoFlags?: {
     containsPork?: boolean;
     containsAlcohol?: boolean;

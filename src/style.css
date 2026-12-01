@@ -674,3 +674,11 @@ legend { font-family: var(--display); font-weight: 700; font-size: 1.3rem; lette
 .cmp__reason--same { color: var(--muted); }
 .cmp__reason a { color: inherit; text-decoration: underline; }
 .cmp__none { color: var(--muted); font-size: 0.93rem; margin: 0; }
+.cmp__who small { font-weight: 500; }
+.cmp__note { color: var(--muted); font-size: 0.82rem; line-height: 1.45; margin: 0; }
+.cmp__sub { margin: 10px 0 0; font-size: 0.95rem; }
+.cmp__num { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.cmp__num strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.cmp__num small { color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
+.cmp__num--marked { box-shadow: inset 0 0 0 2px var(--ink); }
+.cmp__mark { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--ink); color: #fff; }
