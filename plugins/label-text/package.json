@@ -1,0 +1,10 @@
+{
+  "name": "greenlit-label-text",
+  "version": "1.0.0",
+  "description": "Greenlit's on-device label reader for iOS, using Apple Vision. No network, no account.",
+  "private": true,
+  "license": "MIT",
+  "files": ["ios/", "Package.swift"],
+  "peerDependencies": { "@capacitor/core": ">=8.0.0" },
+  "capacitor": { "ios": { "src": "ios" } }
+}
