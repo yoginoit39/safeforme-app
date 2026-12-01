@@ -1840,19 +1840,20 @@ function resultView(): string {
 
 // ---------- compare ----------
 
-/** The top of one column: the product's photo, name and brand. */
-function compareHead(p: ProductData): string {
+/** The top of one column: the product's photo, name and brand. Tapping it opens that product's full result. */
+function compareHead(p: ProductData, side: number): string {
   const kind = kindOf(p);
   const src = p.imageUrl ?? p.imageFullUrl;
   const from = p.source === 'photo' ? 'From your label photo' : p.source === 'demo' ? 'Demo data' : kind !== 'food' ? KIND_LABEL[kind] : '';
-  return `<div class="cmp__head">
+  return `<button class="cmp__head" data-action="compare-open" data-side="${side}" aria-label="${esc(p.name)}: open the full result">
     <span class="cmp__photo">${src
       ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
       : `<b>${esc(p.name.charAt(0).toUpperCase())}</b>`}</span>
     <strong class="cmp__name">${esc(p.name)}</strong>
     ${p.brand ? `<span class="cmp__brand">${esc(p.brand)}</span>` : ''}
     ${from ? `<span class="tag">${from}</span>` : ''}
-  </div>`;
+    <span class="cmp__more">Full result ›</span>
+  </button>`;
 }
 
 /** One product checked for one person or pet, as the compare screen needs it. */
@@ -1891,7 +1892,8 @@ function compareWho(kind: ProductKind): CompareWho[] {
   }
   if (kind === 'food' || kind === 'supplement') {
     for (const m of activePets()) {
-      who.push({ name: `${m.name} (${m.kind})`, check: (p) => { const { v, status } = petCheck(p, m); return { level: v.level, status, reasons: flagged(v), allergens: [] }; } });
+      // For a pet, human food is only "flagged" when something toxic was found: the general caution is not a finding.
+      who.push({ name: `${m.name} (${m.kind})`, check: (p) => { const { v, status } = petCheck(p, m); return { level: v.level, status, reasons: v.level === 'not-safe' ? v.reasons : [], allergens: [] }; } });
     }
   }
   return who;
@@ -2353,7 +2355,13 @@ function render() {
 
 app.addEventListener('click', (ev) => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-action]');
-  if (!el) return;
+  if (!el) {
+    // Compare screen: tapping anywhere in a column opens that product's full result.
+    const target = ev.target as HTMLElement;
+    const cell = view === 'compare' && comparing ? target.closest<HTMLElement>('.cmp__row > :not(.cmp__blank)') : null;
+    if (cell && !target.closest('a')) openResult(cell.previousElementSibling ? comparing!.b : comparing!.a, false);
+    return;
+  }
   const action = el.dataset.action;
   if (action !== 'delete-all' && deleteArmed) deleteArmed = false;
 
@@ -2415,6 +2423,11 @@ app.addEventListener('click', (ev) => {
     case 'compare-start':
       if (current && kindOf(current) !== 'medicine') startCompare(current);
       break;
+    case 'compare-open': {
+      const p = comparing && (el.dataset.side === '1' ? comparing.b : comparing.a);
+      if (p) openResult(p, false);
+      break;
+    }
     case 'compare-again':
       if (comparing) startCompare(comparing.a);
       break;

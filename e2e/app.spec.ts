@@ -843,6 +843,18 @@ test('compare: start from a result, and the next product is the second one', asy
   for (const banned of ['winner', 'better', 'best', 'safer', 'is safe', 'healthier', 'recommend']) expect(words).not.toContain(banned);
   await audit(page, info, '61-compare');
 
+  // Tapping a column opens that product's full result; Back returns to the comparison.
+  await page.locator('.cmp__head').nth(1).click();
+  await expect(page.locator('.product__name')).toHaveText('Coca-Cola Original');
+  await expect(page.locator('.verdict__title')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.cmp__name')).toHaveText(['Nutella', 'Coca-Cola Original']);
+  // Anywhere in the column works, not just the photo.
+  await page.locator('.cmp__sec').first().locator('.cmp__verdict').nth(0).click();
+  await expect(page.locator('.product__name')).toHaveText('Nutella');
+  await page.goBack();
+  await expect(page.locator('.view--compare .title')).toHaveText('Side by side');
+
   // Both are in the history as ordinary scans.
   const names = await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.history.v1') ?? '[]').map((e: { product: { name: string } }) => e.product.name));
   expect(names).toEqual(['Coca-Cola Original', 'Nutella']);
