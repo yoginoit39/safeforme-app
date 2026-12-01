@@ -303,7 +303,7 @@ test('family, pets, cosmetics, pet food and search by name', async ({ page }, in
   // The source is a link to the rule itself, not just a name.
   await expect(page.locator('.notable a[href="https://eur-lex.europa.eu/eli/reg/2021/1902/oj"]').first()).toBeVisible();
   await expect(page.locator('.legal a[href="./how.html"]')).toBeVisible();
-  await expect(page.locator('.legal')).toContainText('not a judgement of the product or its maker');
+  await expect(page.locator('.legal')).toContainText('not a judgment of the product or its maker');
   await expect(page.locator('.legal')).toContainText('Open Beauty Facts');
   await audit(page, info, '23-result-cosmetics');
 

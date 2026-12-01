@@ -1,6 +1,6 @@
-# Greenlit (working name)
+# Greenlit
 
-Scan a food product, get a personal safety verdict and a personal 0–100 score.
+Scan food, cosmetics, pet food, supplements or a US over-the-counter medicine, and see what is in it, checked against your own profile. Greenlit says what was and was not flagged and where the data came from; it never says a product is safe.
 Static web app: no backend, no accounts, no tracking. Everything stays in the browser.
 
 ```

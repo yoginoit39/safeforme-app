@@ -24,7 +24,7 @@
     <main>
       <p><a href="./">← Back to Greenlit</a></p>
       <h1>How Greenlit decides</h1>
-      <p class="muted">Every rule the app applies, the numbers behind it, and where each one comes from. Last updated: 24 November 2026</p>
+      <p class="muted">Every rule the app applies, the numbers behind it, and where each one comes from. Last updated: 1 December 2026</p>
 
       <div class="box">
         <strong>The short version.</strong> Greenlit reads what is printed on a product’s label and compares it with the needs you entered and with what public health bodies and regulators have published.
@@ -119,6 +119,19 @@
         <li><a href="https://fdc.nal.usda.gov" rel="noopener noreferrer">USDA FoodData Central</a>, the <a href="https://dsld.od.nih.gov" rel="noopener noreferrer">NIH Dietary Supplement Label Database</a> and <a href="https://open.fda.gov" rel="noopener noreferrer">openFDA</a> recall notices: US government data.</li>
         <li>Entries can be wrong, incomplete or out of date, and makers change recipes. <strong>The printed pack is always the authority.</strong> If an entry is wrong, each result links to where it can be corrected for everyone.</li>
       </ul>
+
+      <h2>Medicines</h2>
+      <p>For US over-the-counter medicines, Greenlit shows text from the product’s FDA label and nothing else: the active ingredients and their strengths, what the label calls them, what the label says the medicine is for, and other over-the-counter products the FDA lists with exactly the same active ingredients at the same strengths.</p>
+      <p>A medicine gets no score and no verdict, and is not checked against your profile. Greenlit does not repeat directions, doses or warnings, does not check a medicine against other medicines, and does not show prescription medicines. Read the whole label on the pack and ask a pharmacist. Source: <a href="https://open.fda.gov/apis/drug/label/" rel="noopener noreferrer">openFDA drug labeling</a>.</p>
+
+      <h2>My products and alerts</h2>
+      <p>Products you pin are looked up again when you open the app: at most 15 per opening, one at a time, each at most once every 12 hours. An alert appears on the home screen in two cases only: an FDA recall notice names that exact barcode, or the ingredient list changed and the new list is flagged for someone in your profile. A recipe change that touches nobody’s profile raises no alert. Old stock can still carry the old recipe, so check the pack you have.</p>
+
+      <h2>Label photos</h2>
+      <p>In the iPhone and Android apps a label photo is read on the phone when you have not added a Gemini key. It reads the printed words only: the ingredient list is checked as usual, but there are no nutrition numbers, so there is no score. With your own Gemini key, Google’s AI reads the photo instead and can also read the nutrition table. Either can misread small print: check the pack.</p>
+
+      <h2>Sharing</h2>
+      <p>A shared picture shows a general check of the product, the one anyone would get with an empty profile. It is built without your profile, so it cannot show your allergies, diet or health settings.</p>
 
       <h2>What Greenlit does not do</h2>
       <ul>
