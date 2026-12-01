@@ -19,6 +19,7 @@ import { cutoutFor, type Cutout } from './cutout';
 import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
+import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
 import { PhotoError, explainIngredients, readLabelPhoto, testKey, type AiExplanation } from './data/gemini';
 import { prewarmScanner, scannerSupported, startScan, type ScanSession } from './scanner';
@@ -155,7 +156,6 @@ const ALLERGY_SINGULAR: Record<string, string> = { peanuts: 'peanut', 'tree-nuts
 
 type View = 'welcome' | 'scan' | 'result' | 'profile' | 'history' | 'settings' | 'key';
 type Notice = { kind: 'error' | 'info' | 'warn' | 'not-found' | 'saved'; text: string };
-type HistoryFilter = 'all' | Verdict['level'];
 type InstallEvent = Event & { prompt(): Promise<unknown> };
 
 let profile: Profile = loadProfile();
@@ -1726,10 +1726,10 @@ function historyView(): string {
       <button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
   }
   const levels = entries.map((e) => mainVerdict(e.product).level);
-  const count = (f: HistoryFilter) => (f === 'all' ? entries.length : levels.filter((l) => l === f).length);
-  const filters: [HistoryFilter, string][] = [['all', 'All'], ['safe', 'Safe'], ['not-safe', 'Not safe'], ['unknown', 'Check label']];
+  const count = (f: HistoryFilter) => levels.filter((l) => matchesFilter(l, f)).length;
+  const filters = HISTORY_FILTERS;
   const rows = entries
-    .map((e, i) => (historyFilter === 'all' || levels[i] === historyFilter ? histRow(e, i) : ''))
+    .map((e, i) => (matchesFilter(levels[i], historyFilter) ? histRow(e, i) : ''))
     .join('');
   return `<h1 class="title">History</h1>
     <p class="sub">Your last ${entries.length} scan${entries.length > 1 ? 's' : ''}, re-checked against your current profile.</p>

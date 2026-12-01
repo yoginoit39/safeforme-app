@@ -92,7 +92,9 @@ test('home with history, history filters, settings, key guide', async ({ page },
   await page.locator('.nav__item[data-view="history"]').click();
   await expect(page.locator('.hist')).toHaveCount(4);
   await audit(page, info, '11-history');
-  await page.locator('[data-action="history-filter"][data-filter="safe"]').click();
+  // The filters say what was found, never "safe".
+  await expect(page.locator('[data-action="history-filter"]')).toHaveText([/^All 4$/, /^Nothing flagged 1$/, /^Flagged \d$/, /^Check label \d$/]);
+  await page.locator('[data-action="history-filter"][data-filter="clear"]').click();
   await expect(page.locator('.hist')).toHaveCount(1);
   await page.locator('.hist').first().click();
   await expect(page.locator('.verdict__title')).toHaveText('No allergens found');
