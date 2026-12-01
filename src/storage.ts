@@ -12,6 +12,7 @@ const KEYS = {
   flags: 'safescan.flags.v1',
   lang: 'safescan.lang.v1',
   stack: 'safescan.stack.v1',
+  labels: 'safescan.labels.v1',
 } as const;
 
 const HISTORY_LIMIT = 20;
@@ -153,3 +154,36 @@ export function loadStack(): StackItem[] {
     }));
 }
 export const saveStack = (stack: StackItem[]) => write(KEYS.stack, stack.slice(0, STACK_LIMIT));
+
+/**
+ * Labels the user photographed for a barcode. Kept for good, with no limit, so the work of
+ * photographing a product the databases don't know is never lost when it leaves the history.
+ */
+export function loadLabels(): Record<string, ProductData> {
+  const all = read<Record<string, ProductData>>(KEYS.labels);
+  if (!all || typeof all !== 'object' || Array.isArray(all)) return {};
+  return Object.fromEntries(Object.entries(all).filter(([code, p]) => /^\d{6,14}$/.test(code) && p && typeof p.name === 'string' && p.source === 'photo'));
+}
+export const loadLabel = (barcode: string): ProductData | null => loadLabels()[barcode] ?? null;
+export function saveLabel(product: ProductData): void {
+  if (product.source !== 'photo' || !product.barcode || !/^\d{6,14}$/.test(product.barcode)) return;
+  write(KEYS.labels, { ...loadLabels(), [product.barcode]: product });
+}
+export function removeLabel(barcode: string): void {
+  const all = loadLabels();
+  delete all[barcode];
+  write(KEYS.labels, all);
+}
+/** Forgetting a photographed label also takes it out of the history, or the next scan would reuse it from there. */
+export function forgetLabel(barcode: string): void {
+  removeLabel(barcode);
+  write(KEYS.history, loadHistory().filter((e) => !(e.product.source === 'photo' && e.product.barcode === barcode)));
+}
+/** Labels photographed before they had their own store live only in the history: move them to safety. */
+export function keepHistoryLabels(): void {
+  const kept = loadLabels();
+  const found = loadHistory().map((e) => e.product).filter((p) => p.source === 'photo' && p.barcode && /^\d{6,14}$/.test(p.barcode) && !kept[p.barcode]);
+  if (!found.length) return;
+  for (const p of found.reverse()) kept[p.barcode!] = p; // newest wins
+  write(KEYS.labels, kept);
+}

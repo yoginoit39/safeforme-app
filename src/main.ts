@@ -24,8 +24,8 @@ import { searchByName, type SearchHit } from './data/search';
 import { PhotoError, explainIngredients, readLabelPhoto, testKey, type AiExplanation } from './data/gemini';
 import { prewarmScanner, scannerSupported, startScan, type ScanSession } from './scanner';
 import {
-  FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, loadHistory, loadLang, loadProfile, loadStack, loadStats,
-  recordScan, saveFamily, saveGeminiKey, saveProfile, saveStack, setFlag,
+  FAMILY_LIMIT, addHistory, deleteAllData, loadFamily, loadFlags, loadGeminiKey, loadHistory, loadLabel, loadLang, loadProfile, loadStack, loadStats,
+  recordScan, forgetLabel, keepHistoryLabels, saveFamily, saveGeminiKey, saveLabel, saveProfile, saveStack, setFlag,
 } from './storage';
 
 // ---------- constants ----------
@@ -158,6 +158,7 @@ type View = 'welcome' | 'scan' | 'result' | 'profile' | 'history' | 'settings' |
 type Notice = { kind: 'error' | 'info' | 'warn' | 'not-found' | 'saved'; text: string };
 type InstallEvent = Event & { prompt(): Promise<unknown> };
 
+keepHistoryLabels();
 let profile: Profile = loadProfile();
 /** Other people and pets the user shops for. */
 let family: Member[] = loadFamily();
@@ -389,8 +390,14 @@ async function lookup(raw: string, kind?: ProductKind) {
     return;
   }
   stopScanner();
+  // A label the user photographed for this barcode is kept for good and answers at once.
+  const label = kind ? null : loadLabel(barcode);
+  if (label) {
+    busy = null;
+    openResult(label, true);
+    return;
+  }
   // Scanned in the last day? Reuse it: instant, works offline, and spares the free product database.
-  // A label the user photographed for this barcode is kept for as long as it stays in history.
   const recent = loadHistory().find(
     (e) =>
       e.product.barcode === barcode &&
@@ -554,6 +561,7 @@ async function handlePhoto(file: File) {
         product.imageUrl ??= current.imageUrl;
       }
       photoFor = null;
+      saveLabel(product);
     }
     openResult(product, true);
   } catch (e) {
@@ -1590,6 +1598,7 @@ function resultView(): string {
       <p>${SOURCE_CREDIT[p.source] ?? ATTRIBUTION}</p>
       ${p.ingredientsFrom === 'usda' ? `<p>Ingredient list: ${link('https://fdc.nal.usda.gov', 'USDA FoodData Central')} (US government, public domain). Open Food Facts had no list for this product.</p>` : ''}
       ${p.source === 'photo' ? '<p>This result was read from your photo by Google Gemini and may contain reading mistakes.</p>' : ''}
+      ${p.source === 'photo' && p.barcode && loadLabel(p.barcode) ? `<p>Your photo of this label is kept on this phone and used each time you scan barcode ${esc(p.barcode)}. <button class="link" data-action="label-forget" data-barcode="${esc(p.barcode)}">Forget the photo and look it up again</button></p>` : ''}
       ${p.source === 'demo' ? '<p>This is made-up demo data, not a real product.</p>' : ''}
       ${fixLink(p)}
       <p>These words describe how the listed ingredients fit your profile. They are not a judgement of the product or its maker. <a href="./how.html">How Greenlit decides</a>.</p>
@@ -2003,6 +2012,13 @@ app.addEventListener('click', (ev) => {
     case 'member-remove':
       void removeMember(el.dataset.id ?? '');
       break;
+    case 'label-forget': {
+      // The databases may know the product by now, or the recipe may have changed.
+      const code = el.dataset.barcode ?? '';
+      forgetLabel(code);
+      void lookup(code);
+      break;
+    }
     case 'alts-load':
       void loadAlternatives();
       break;
