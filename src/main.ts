@@ -819,8 +819,9 @@ function noticeHtml(): string {
   if (notice.kind === 'not-found') {
     return `<div class="notice notice--warn" role="alert">
       <strong>${esc(notice.text)}</strong>
-      <p>You can photograph the ingredients label instead and get the same answers.${photoFor ? ' It will be remembered for next time.' : ''}</p>
+      <p>Another pack size of the same product may be listed under a different barcode: search for it by name. Or photograph the ingredients label and get the same answers.${photoFor ? ' It will be remembered for next time.' : ''}</p>
       <div class="row">
+        <button class="btn btn--small" data-action="search-name">Search by name</button>
         <button class="btn btn--small" data-action="photo" ${photoFor ? `data-for="${esc(photoFor)}"` : ''}>Photograph the label</button>
         ${photoFor ? link('https://world.openfoodfacts.org/cgi/product.pl', 'Add it to Open Food Facts').replace('<a ', '<a class="link" ') : ''}
       </div>
@@ -1994,6 +1995,17 @@ app.addEventListener('click', (ev) => {
     case 'search-open':
       void lookup(el.dataset.barcode ?? '', el.dataset.kind as ProductKind);
       break;
+    case 'search-name': {
+      // A barcode that isn't listed tells us nothing about the product, so the name has to be typed.
+      const input = document.getElementById('barcode-input') as HTMLInputElement | null;
+      if (input) {
+        input.value = '';
+        input.placeholder = 'Type the product’s name, e.g. brand and flavor';
+        input.scrollIntoView({ block: 'center' });
+        input.focus();
+      }
+      break;
+    }
     case 'search-clear':
       search = null;
       notice = null;

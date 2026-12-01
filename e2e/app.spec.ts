@@ -120,6 +120,13 @@ test('messages: not found, offline, bad input, no key', async ({ page }, info) =
   await lookup(page, '9999999999999');
   await expect(page.locator('.notice')).toContainText('Product not in the database');
   await audit(page, info, '14-not-found');
+  // A miss offers a search by name in one tap: another pack size may be listed under another barcode.
+  await page.locator('.notice [data-action="search-name"]').click();
+  await expect(page.locator('#barcode-input')).toBeFocused();
+  await expect(page.locator('#barcode-input')).toHaveAttribute('placeholder', /product’s name/);
+  await page.locator('#barcode-input').fill('cream');
+  await page.locator('form[data-form="barcode"] button[type=submit]').click();
+  await expect(page.locator('.search .hist')).toHaveCount(3);
 
   await lookup(page, '4040404040404');
   await expect(page.locator('.notice')).toContainText('Couldn’t reach the product databases');
