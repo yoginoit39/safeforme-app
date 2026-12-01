@@ -20,7 +20,7 @@ import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
 import { pinKey, type Alert } from './engine/pinned';
-import { compareKey, sameProduct, whyNotComparable } from './engine/compare';
+import { allergenReasons, compareKey, missingList, sameProduct, whyNotComparable } from './engine/compare';
 import { recheckPinned, type Checker } from './engine/watch';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
@@ -1311,6 +1311,22 @@ function pausedNote(list: Member[]): string {
   return `<p class="active-profile paused-note">Paused, not checked: <strong>${esc(off.map((m) => m.name).join(', '))}</strong>. <button class="link" data-action="resume-all">Resume</button></p>`;
 }
 
+/** The check for one family member, and the few words that sum it up. */
+function memberCheck(p: ProductData, m: Member): { v: Verdict; status: string } {
+  const kind = kindOf(p);
+  const v = verdictForPerson(p, m.profile, m.age ?? 'adult');
+  const clean = v.level === 'safe' && kind !== 'beauty' && allergyNeeds(m.profile).length > 0;
+  // "Not safe" is the wrong word for a biscuit: when age is the only reason, say that.
+  const ageOnly = v.level === 'not-safe' && kind === 'food' && childConcerns(p, m.age ?? 'adult').notForAge.length > 0 && computeVerdict(p, m.profile).level !== 'not-safe';
+  return { v, status: ageOnly ? 'Not for this age' : clean ? 'No allergens found' : VERDICT_SHORT[v.level] };
+}
+
+/** The check of a human food or supplement for one pet. */
+function petCheck(p: ProductData, m: Member): { v: Verdict; status: string } {
+  const v = computePetVerdict(p, m.kind as Species);
+  return { v, status: v.level === 'not-safe' ? 'Not suitable' : p.ingredientsText ? 'No toxins found' : 'Check label' };
+}
+
 /** One line per family member and pet: the same product, checked for each of them. */
 function familyHtml(p: ProductData): string {
   const kind = kindOf(p);
@@ -1320,18 +1336,14 @@ function familyHtml(p: ProductData): string {
   const withPets = kind === 'food' || kind === 'supplement';
   const rows: string[] = [];
   for (const m of activePeople()) {
-    const v = verdictForPerson(p, m.profile, m.age ?? 'adult');
-    const clean = v.level === 'safe' && kind !== 'beauty' && allergyNeeds(m.profile).length > 0;
+    const { v, status } = memberCheck(p, m);
     const young = isUnder4(m.age ?? 'adult') && kind === 'food' && v.level === 'safe' && !isInfantFormula(p);
-    // "Not safe" is the wrong word for a biscuit: when age is the only reason, say that.
-    const ageOnly = v.level === 'not-safe' && kind === 'food' && childConcerns(p, m.age ?? 'adult').notForAge.length > 0 && computeVerdict(p, m.profile).level !== 'not-safe';
     // For the youngest, a clean result still can't see texture: say so rather than show a bare green dot.
-    rows.push(famRow(m.name, v.level, ageOnly ? 'Not for this age' : clean ? 'No allergens found' : VERDICT_SHORT[v.level], young ? `${v.reasons[0]} Not checked for choking risk: whole nuts and hard pieces are not for under-fives (NHS).` : v.reasons[0]));
+    rows.push(famRow(m.name, v.level, status, young ? `${v.reasons[0]} Not checked for choking risk: whole nuts and hard pieces are not for under-fives (NHS).` : v.reasons[0]));
   }
   if (withPets) {
     for (const m of activePets()) {
-      const v = computePetVerdict(p, m.kind as Species);
-      const status = v.level === 'not-safe' ? 'Not suitable' : p.ingredientsText ? 'No toxins found' : 'Check label';
+      const { v, status } = petCheck(p, m);
       rows.push(famRow(`${m.name} (${m.kind})`, v.level, status, v.reasons[0]));
     }
   }
@@ -1843,6 +1855,42 @@ function compareHead(p: ProductData): string {
   </div>`;
 }
 
+/** One product checked for one person or pet, as the compare screen needs it. */
+type Checked = { level: Verdict['level']; status: string; reasons: string[]; allergens: string[] };
+type CompareWho = { name: string; check: (p: ProductData) => Checked };
+
+/** Everyone both products are checked for: the user, then family, then pets. The same engine as a single scan. */
+function compareWho(kind: ProductKind): CompareWho[] {
+  const flagged = (v: Verdict) => (v.level === 'safe' ? [] : v.reasons);
+  if (kind === 'petfood') {
+    const mine = activePets();
+    if (!mine.length) {
+      return [{ name: 'Dogs and cats in general', check: (p) => { const v = petFoodVerdict(p); return { level: v.level, status: verdictTitle(v.level, kind), reasons: flagged(v), allergens: [] }; } }];
+    }
+    return mine.map((m) => ({
+      name: `${m.name} (${m.kind})`,
+      check: (p) => { const v = computePetVerdict(p, m.kind as Species); return { level: v.level, status: v.level === 'not-safe' ? 'Not suitable' : p.ingredientsText ? 'No toxins found' : 'Check label', reasons: flagged(v), allergens: [] }; },
+    }));
+  }
+  const who: CompareWho[] = [{
+    name: 'You',
+    check: (p) => {
+      const v = verdictForPerson(p, profile);
+      const allergy = kind !== 'beauty' && allergyNeeds(profile).length > 0;
+      return { level: v.level, status: verdictTitle(v.level, kind, allergy), reasons: flagged(v), allergens: allergenReasons(v, profile) };
+    },
+  }];
+  for (const m of activePeople()) {
+    who.push({ name: m.name, check: (p) => { const { v, status } = memberCheck(p, m); return { level: v.level, status, reasons: flagged(v), allergens: allergenReasons(v, m.profile) }; } });
+  }
+  if (kind === 'food' || kind === 'supplement') {
+    for (const m of activePets()) {
+      who.push({ name: `${m.name} (${m.kind})`, check: (p) => { const { v, status } = petCheck(p, m); return { level: v.level, status, reasons: flagged(v), allergens: [] }; } });
+    }
+  }
+  return who;
+}
+
 function compareView(): string {
   const c = comparing;
   if (!c) return `<p class="empty">Nothing to compare yet.</p><button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
@@ -1858,9 +1906,50 @@ function compareView(): string {
       <div class="notice notice--info" role="status">${esc(why)}</div>
       ${again}`;
   }
+  const kind = kindOf(c.a);
+  const sides = [c.a, c.b];
+  const who = compareWho(kind);
+  // checks[person][side]
+  const checks = who.map((w) => sides.map((p) => w.check(p)));
+  const pair = (cells: string[], cls = '') => `<div class="cmp__row ${cls}">${cells.join('')}</div>`;
+  const blank = '<div class="cmp__blank" aria-hidden="true"></div>';
+
+  // An allergen from a profile goes above everything else, in the column of the product that has it.
+  const allergenCells = sides.map((_, side) => {
+    const hits = who.flatMap((w, i) => checks[i][side].allergens.map((r) => (who.length > 1 ? `<li><strong>${esc(w.name)}:</strong> ${rich(r)}</li>` : `<li>${rich(r)}</li>`)));
+    return hits.length ? `<div class="cmp__allergen" role="alert"><strong>${icon('warning')}Allergen</strong><ul>${hits.join('')}</ul></div>` : blank;
+  });
+  const allergenRow = allergenCells.some((x) => x !== blank) ? pair(allergenCells, 'cmp__alerts') : '';
+
+  const missingCells = sides.map((p) => (missingList(p)
+    ? `<div class="cmp__missing">${icon('question')}<span>No ingredient list for this product, so it could not be fully checked. An empty box here does not mean nothing is in it.</span></div>`
+    : blank));
+  const missingRow = missingCells.some((x) => x !== blank) ? pair(missingCells) : '';
+
+  const verdictRows = who.map((w, i) => `
+    <h3 class="cmp__who">${esc(w.name)}</h3>
+    ${pair(checks[i].map((ch) => `<div class="cmp__cell cmp__verdict cmp__verdict--${ch.level}"><span class="dot dot--${ch.level}" aria-hidden="true"></span><strong>${esc(ch.status)}</strong></div>`))}`).join('');
+  const summary = profileSummary(profile);
+  const checkedFor = kind === 'petfood' ? ''
+    : `<p class="active-profile">${summary ? `You: <strong>${esc(summary)}</strong>` : 'No profile set, so “You” is a generic check. <button class="link" data-action="member-edit" data-id="me">Set up your profile</button>'}</p>`;
+
   return `<h1 class="title">Side by side</h1>
     <p class="sub">The same checks for both. Greenlit does not pick one for you.</p>
-    <div class="cmp">${heads}</div>
+    <div class="cmp">
+      ${allergenRow}
+      ${heads}
+      ${missingRow}
+      <section class="cmp__sec">
+        <h2>Verdict</h2>
+        ${verdictRows}
+      </section>
+    </div>
+    ${checkedFor}
+    ${pausedNote(kind === 'petfood' ? pets() : kind === 'beauty' ? people() : family)}
+    <footer class="legal">
+      <p>These words describe how the listed ingredients fit each profile. They are not a judgment of either product or its maker. <a href="./how.html">How Greenlit decides</a>.</p>
+      <p>${KIND_DISCLAIMER[kind]}</p>
+    </footer>
     ${again}`;
 }
 

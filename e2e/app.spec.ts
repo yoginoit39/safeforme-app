@@ -941,3 +941,50 @@ test('compare: a label photo and a name-search hit can be either side', async ({
   // Both went into the history as ordinary scans.
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.history.v1') ?? '[]').length)).toBe(3);
 });
+
+test('compare: a verdict row for everyone, allergens on top, missing lists said out loud', async ({ page }, info) => {
+  await seed(page, { allergies: ['milk'], rules: [], watch: ['low-sugar'], goal: 'none' });
+  await open(page, info);
+  await page.evaluate(() => localStorage.setItem('safescan.family.v1', JSON.stringify([
+    { id: 'a', name: 'Aisha', kind: 'person', profile: { allergies: ['gluten'], rules: [], watch: [], goal: 'none' } },
+    { id: 'r', name: 'Rex', kind: 'dog', profile: { allergies: [], rules: [], watch: [], goal: 'none' } },
+  ])));
+  await page.reload();
+
+  // Nutella (milk, cocoa) against spaghetti (gluten).
+  await lookup(page, '3017620422003');
+  await page.locator('[data-action="compare-start"]').click();
+  await lookup(page, '8076800195057');
+  await expect(page.locator('.cmp__who')).toHaveText(['You', 'Aisha', 'Rex (dog)']);
+  const row = (n: number) => page.locator('.cmp__sec').first().locator('.cmp__row').nth(n).locator('.cmp__verdict');
+  await expect(row(0)).toHaveText(['Not for you', 'No allergens found']);
+  await expect(row(1)).toHaveText(['No allergens found', 'Not suitable']);
+  await expect(row(2)).toHaveText(['Not suitable', 'No toxins found']);
+
+  // Each allergen sits in the column of the product that has it, above the photo and name.
+  const alerts = page.locator('.cmp__alerts > *');
+  await expect(alerts.nth(0)).toContainText('You: Contains milk');
+  await expect(alerts.nth(1)).toContainText('Aisha: Contains wheat/gluten');
+  const alertBox = await alerts.nth(0).boundingBox();
+  const headBox = await page.locator('.cmp__head').nth(0).boundingBox();
+  expect(alertBox!.y + alertBox!.height).toBeLessThanOrEqual(headBox!.y);
+  await audit(page, info, '65-compare-family');
+
+  // Pausing someone takes them off the comparison too, and the screen says so.
+  await page.locator('.nav__item[data-view="scan"]').click();
+  await page.locator('.pill', { hasText: 'Aisha' }).click();
+  await page.locator('[data-action="member-pause"]').click();
+  await page.goBack();
+  await expect(page.locator('.cmp__who')).toHaveText(['You', 'Rex (dog)']);
+  await expect(page.locator('.paused-note')).toContainText('Aisha');
+
+  // A product with no ingredient list says so in its own column only.
+  await page.locator('[data-action="compare-again"]').click();
+  await lookup(page, '2222222222222');
+  await expect(page.locator('.cmp__missing')).toHaveCount(1);
+  const missing = await page.locator('.cmp__missing').boundingBox();
+  const second = await page.locator('.cmp__head').nth(1).boundingBox();
+  expect(Math.abs(missing!.x - second!.x)).toBeLessThan(2);
+  await expect(row(0).nth(1)).toHaveText('Check the label');
+  await audit(page, info, '66-compare-missing-list');
+});

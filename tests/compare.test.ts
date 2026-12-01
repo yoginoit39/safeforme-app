@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { compareKey, sameProduct, whyNotComparable } from '../src/engine/compare';
+import { allergenReasons, compareKey, missingList, sameProduct, whyNotComparable } from '../src/engine/compare';
+import { computeVerdict } from '../src/engine/verdict';
+import { computeBeautyVerdict } from '../src/engine/beauty';
+import { EMPTY_PROFILE, type Profile } from '../src/types';
 import type { ProductData } from '../src/types';
 
 export const product = (over: Partial<ProductData> = {}): ProductData => ({
@@ -64,5 +67,61 @@ describe('only like is compared with like', () => {
     const a = product({ barcode: undefined, source: 'photo', name: 'Label photo A' });
     const b = product({ barcode: undefined, source: 'photo', name: 'Label photo B' });
     expect(sameProduct(a, b)).toBe(false);
+  });
+});
+
+describe('an allergen from the profile is picked out of the verdict', () => {
+  const me = (over: Partial<Profile>): Profile => ({ ...EMPTY_PROFILE, ...over });
+  const milky = product({ name: 'Milk Chocolate', ingredientsText: 'sugar, cocoa butter, whole milk powder, pork gelatine', allergens: ['milk'] });
+  const traces = product({ name: 'Dark Bar', ingredientsText: 'cocoa, sugar. May contain traces of peanuts.' });
+  const clean = product({ name: 'Rice Cake', ingredientsText: 'rice, salt' });
+
+  it('finds the allergen reason, and only that one', () => {
+    const profile = me({ allergies: ['milk'], rules: ['halal'] });
+    const v = computeVerdict(milky, profile);
+    expect(v.level).toBe('not-safe');
+    expect(v.reasons.length).toBeGreaterThan(1); // milk and pork
+    const hits = allergenReasons(v, profile);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatch(/milk/i);
+  });
+
+  it('counts "may contain traces"', () => {
+    const profile = me({ allergies: ['peanuts'] });
+    expect(allergenReasons(computeVerdict(traces, profile), profile)).toEqual(['May contain traces of peanuts.']);
+  });
+
+  it('counts celiac disease and lactose, which are set as rules', () => {
+    const celiac = me({ rules: ['celiac'] });
+    const wheat = product({ ingredientsText: 'wheat flour, water', allergens: ['gluten'] });
+    expect(allergenReasons(computeVerdict(wheat, celiac), celiac)).toHaveLength(1);
+    const lactose = me({ rules: ['lactose'] });
+    expect(allergenReasons(computeVerdict(milky, lactose), lactose)).toHaveLength(1);
+  });
+
+  it('counts a fragrance allergy on a cosmetic', () => {
+    const profile = me({ skin: ['fragrance'] });
+    const cream = product({ kind: 'beauty', ingredientsText: 'aqua, glycerin, parfum' });
+    const v = computeBeautyVerdict(cream, profile);
+    expect(allergenReasons(v, profile)).toHaveLength(1);
+  });
+
+  it('a rule that is not an allergy is not reported as an allergen', () => {
+    const profile = me({ rules: ['halal'] });
+    const v = computeVerdict(milky, profile);
+    expect(v.level).toBe('not-safe');
+    expect(allergenReasons(v, profile)).toEqual([]);
+  });
+
+  it('nothing is reported for a product that was not flagged, or a profile with no allergy', () => {
+    const profile = me({ allergies: ['milk'] });
+    expect(allergenReasons(computeVerdict(clean, profile), profile)).toEqual([]);
+    expect(allergenReasons(computeVerdict(milky, EMPTY_PROFILE), EMPTY_PROFILE)).toEqual([]);
+  });
+
+  it('knows when a product has no ingredient list', () => {
+    expect(missingList(product({ ingredientsText: undefined }))).toBe(true);
+    expect(missingList(product({ ingredientsText: '  ' }))).toBe(true);
+    expect(missingList(clean)).toBe(false);
   });
 });

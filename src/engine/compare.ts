@@ -1,5 +1,6 @@
-import type { ProductData, ProductKind } from '../types';
+import type { ProductData, ProductKind, Profile, Verdict } from '../types';
 import { pinKey } from './pinned';
+import { allergyNeeds } from './verdict';
 
 /**
  * Comparing two products side by side. Pure and deterministic: no network, no AI.
@@ -35,3 +36,26 @@ export function whyNotComparable(a: ProductData, b: ProductData): string | null 
   }
   return null;
 }
+
+/**
+ * The reasons in a verdict that are about an allergen from the profile (or celiac disease,
+ * lactose, or a fragrance allergy). These go above everything else in that product's column.
+ */
+export function allergenReasons(verdict: Verdict, profile: Profile): string[] {
+  if (verdict.level !== 'not-safe') return [];
+  const labels = allergyNeeds(profile).map((l) => l.toLowerCase());
+  const celiac = profile.rules.includes('celiac');
+  const lactose = profile.rules.includes('lactose');
+  const fragrance = (profile.skin ?? []).includes('fragrance');
+  if (!labels.length && !fragrance) return [];
+  return verdict.reasons.filter((reason) => {
+    const t = reason.toLowerCase();
+    if (/\ballergy\b/.test(t)) return true;
+    if (celiac && t.includes('celiac')) return true;
+    if (lactose && t.includes('lactose')) return true;
+    return labels.some((l) => t.includes(l)) && (/^(contains|may contain)\b/.test(t) || t.includes('points to'));
+  });
+}
+
+/** A product with no ingredient list could not be fully checked, so it is never marked on anything. */
+export const missingList = (p: ProductData): boolean => !(p.ingredientsText ?? '').trim();
