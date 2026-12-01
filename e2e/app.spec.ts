@@ -74,6 +74,14 @@ test('worst case: every profile option on, longest product', async ({ page }, in
   await audit(page, info, '08-result-worst-case');
 
   await page.locator('.nav__item[data-view="profile"]').click();
+  await page.locator('.who', { hasText: 'You' }).click();
+  // The nine major US allergens come first, in the FDA's order; the others stay available below.
+  await expect(page.locator('#allergies-major .opt')).toHaveText(['Milk', 'Eggs', 'Fish', 'Shellfish', 'Tree nuts', 'Peanuts', 'Wheat / gluten', 'Soy', 'Sesame']);
+  await expect(page.locator('#allergies-other .opt')).toHaveText(['Celery', 'Mustard', 'Lupin', 'Sulfites']);
+  await expect(page.locator('form[data-form="profile"]')).toContainText('Celiac / gluten-free');
+  await expect(page.locator('form[data-form="profile"]')).not.toContainText(/Coeliac|Sulphites/);
+  // Every saved choice is still ticked.
+  await expect(page.locator('input[name="allergies"]:checked')).toHaveCount(13);
   await audit(page, info, '09-profile-full');
 });
 

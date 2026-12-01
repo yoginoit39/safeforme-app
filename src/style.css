@@ -633,3 +633,4 @@ legend { font-family: var(--display); font-weight: 700; font-size: 1.3rem; lette
 .samemeds li { display: flex; flex-direction: column; gap: 2px; }
 .samemeds small { color: var(--muted); font-size: 0.86rem; line-height: 1.4; overflow-wrap: anywhere; }
 .labelquote { margin: 0; padding: 12px 16px; border-left: 4px solid var(--line); background: var(--bg); border-radius: 0 16px 16px 0; font-size: 0.95rem; line-height: 1.55; overflow-wrap: anywhere; }
+.opts__label--first { margin-top: 0; }

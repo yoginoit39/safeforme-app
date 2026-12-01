@@ -44,7 +44,7 @@ describe('why: summary of what is in a product', () => {
   it('praises a clean product', () => {
     const w = why(oats);
     expect(w.headline).toBe('A great choice for you.');
-    expect(titles(oats)).toMatch(/fibre/);
+    expect(titles(oats)).toMatch(/fiber/);
     expect(titles(oats)).toMatch(/Minimally processed/);
     expect(w.insights.every((i) => i.tone === 'good' || i.tone === 'info')).toBe(true);
   });

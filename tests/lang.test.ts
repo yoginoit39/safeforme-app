@@ -84,7 +84,7 @@ describe('a product the database only lists in another language', () => {
   const p = mapOffProduct('5900000000001', polishCola, 'food', 'en');
 
   it('is shown in English, additives by name, and what a flavouring contains is not dropped', () => {
-    expect(p.ingredientsTranslated).toBe('water, sugar, carbon dioxide (E290), sulphite ammonia caramel (E150d), phosphoric acid (E338), flavouring (caffeine)');
+    expect(p.ingredientsTranslated).toBe('water, sugar, carbon dioxide (E290), sulfite ammonia caramel (E150d), phosphoric acid (E338), flavouring (caffeine)');
   });
 
   it('the caffeine written as "kofeina" is still caught for a baby and for a dog', () => {
@@ -101,7 +101,7 @@ describe('a product the database only lists in another language', () => {
 
   it('additive codes have their official names', () => {
     expect(eNumberName('en:e290')).toBe('carbon dioxide (E290)');
-    expect(eNumberName('E-150d')).toBe('sulphite ammonia caramel (E150d)');
+    expect(eNumberName('E-150d')).toBe('sulfite ammonia caramel (E150d)');
     expect(eNumberName('e330')).toBe('citric acid (E330)');
     expect(eNumberName('e9999')).toBeUndefined();
     expect(eNumberName('sugar')).toBeUndefined();

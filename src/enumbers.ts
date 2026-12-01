@@ -6,13 +6,13 @@ export const E_NAMES: Record<string, string> = {
   e100: "curcumin", e101: "riboflavins", e102: "tartrazine", e104: "quinoline yellow",
   e110: "sunset yellow fcf", e120: "cochineal", e122: "azorubine", e124: "ponceau 4r",
   e129: "allura red", e131: "patent blue v", e132: "indigotine", e133: "brilliant blue fcf",
-  e140: "chlorophylls and chlorophyllins", e141: "copper complexes of chlorophylls and chlorophyllins", e150a: "plain caramel", e150b: "caustic sulphite caramel",
-  e150c: "ammonia caramel", e150d: "sulphite ammonia caramel", e153: "vegetable carbon", e160a: "carotene",
+  e140: "chlorophylls and chlorophyllins", e141: "copper complexes of chlorophylls and chlorophyllins", e150a: "plain caramel", e150b: "caustic sulfite caramel",
+  e150c: "ammonia caramel", e150d: "sulfite ammonia caramel", e153: "vegetable carbon", e160a: "carotene",
   e160b: "annatto", e160c: "paprika extract", e161b: "lutein", e162: "beetroot red",
   e163: "anthocyanins", e170: "calcium carbonates", e171: "titanium dioxide", e172: "iron oxides and iron hydroxides",
   e200: "sorbic acid", e202: "potassium sorbate", e210: "benzoic acid", e211: "sodium benzoate",
-  e212: "potassium benzoate", e220: "sulphur dioxide", e221: "sodium sulphite", e222: "sodium bisulphite",
-  e223: "sodium metabisulphite", e224: "potassium metabisulphite", e228: "potassium bisulphite", e234: "nisin",
+  e212: "potassium benzoate", e220: "sulfur dioxide", e221: "sodium sulfite", e222: "sodium bisulfite",
+  e223: "sodium metabisulfite", e224: "potassium metabisulfite", e228: "potassium bisulfite", e234: "nisin",
   e235: "natamycin", e250: "sodium nitrite", e251: "sodium nitrate", e252: "potassium nitrate",
   e260: "acetic acid", e261: "potassium acetate", e262: "sodium acetates", e270: "lactic acid",
   e280: "propionic acid", e281: "sodium propionate", e282: "calcium propionate", e290: "carbon dioxide",
@@ -48,7 +48,7 @@ export const E_NAMES: Record<string, string> = {
   e1518: "glyceryl triacetate", e1520: "propylene glycol",
 };
 
-/** 'en:e150d' or 'E-150d' → 'sulphite ammonia caramel (E150d)'. Returns undefined for anything that is not a known E number. */
+/** 'en:e150d' or 'E-150d' → 'sulfite ammonia caramel (E150d)'. Returns undefined for anything that is not a known E number. */
 export function eNumberName(code: string): string | undefined {
   const key = code.toLowerCase().replace(/^en:/, '').replace(/[\s-]/g, '');
   const name = E_NAMES[key] ?? E_NAMES[key.replace(/[ivx]+$/, '')];

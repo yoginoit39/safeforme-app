@@ -34,7 +34,7 @@ UNDERSTAND WHAT YOU'RE EATING
 • Ingredients to know about: additives that regulators such as the FDA and WHO have acted on, with the source named.
 
 MADE FOR MORE NEEDS
-Allergies (peanuts, tree nuts, milk, egg, soy, wheat/gluten, fish, shellfish, sesame, celery, mustard, lupin, sulphites), coeliac, lactose intolerance, halal, kosher, vegan, vegetarian, pregnancy, diabetes, low salt, cholesterol, low carb — plus an avoid list for palm oil, added sugar, sweeteners, additives and caffeine.
+Allergies (peanuts, tree nuts, milk, egg, soy, wheat/gluten, fish, shellfish, sesame, celery, mustard, lupin, sulfites), celiac, lactose intolerance, halal, kosher, vegan, vegetarian, pregnancy, diabetes, low salt, cholesterol, low carb — plus an avoid list for palm oil, added sugar, sweeteners, additives and caffeine.
 
 WHY IT'S DIFFERENT
 • Personal, not generic. The same product can be fine for one person and wrong for another.

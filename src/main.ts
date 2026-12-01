@@ -97,19 +97,25 @@ const KIND_DISCLAIMER: Record<ProductKind, string> = {
 const KIND_LABEL: Record<ProductKind, string> = { food: 'Food', beauty: 'Cosmetics', petfood: 'Pet food', supplement: 'Supplement', medicine: 'Medicine' };
 const AGE_OPTS: [string, string][] = [['adult', 'Adult'], ['9-18', 'Age 9–18'], ['4-8', 'Age 4–8'], ['2-3', 'Age 2–3'], ['1', 'Age 1'], ['under1', 'Under 1']];
 
-const ALLERGY_OPTS: [string, string][] = [
-  ['peanuts', 'Peanuts'], ['tree-nuts', 'Tree nuts'], ['milk', 'Milk'], ['egg', 'Egg'], ['soy', 'Soy'],
-  ['gluten', 'Wheat / gluten'], ['fish', 'Fish'], ['shellfish', 'Shellfish'], ['sesame', 'Sesame'],
-  ['celery', 'Celery'], ['mustard', 'Mustard'], ['lupin', 'Lupin'], ['sulphites', 'Sulphites'],
+/**
+ * The nine major food allergens under US law (FALCPA and the FASTER Act), in the FDA's order,
+ * then others that must be declared elsewhere (EU, UK, Canada) and that some people avoid.
+ * The stored ids are older than the US spelling and are kept so saved profiles keep working.
+ */
+const MAJOR_ALLERGY_OPTS: [string, string][] = [
+  ['milk', 'Milk'], ['egg', 'Eggs'], ['fish', 'Fish'], ['shellfish', 'Shellfish'], ['tree-nuts', 'Tree nuts'],
+  ['peanuts', 'Peanuts'], ['gluten', 'Wheat / gluten'], ['soy', 'Soy'], ['sesame', 'Sesame'],
 ];
+const OTHER_ALLERGY_OPTS: [string, string][] = [['celery', 'Celery'], ['mustard', 'Mustard'], ['lupin', 'Lupin'], ['sulphites', 'Sulfites']];
+const ALLERGY_OPTS: [string, string][] = [...MAJOR_ALLERGY_OPTS, ...OTHER_ALLERGY_OPTS];
 const RULE_OPTS: [string, string, string][] = [
   ['halal', 'Halal', 'Flags pork and alcohol. Only certified products show “Fits your profile”.'],
   ['kosher', 'Kosher', 'Flags pork and shellfish. Only certified products show “Fits your profile”.'],
   ['vegan', 'Vegan', 'Flags any animal ingredient.'],
   ['vegetarian', 'Vegetarian', 'Flags meat, fish and gelatin.'],
   ['pregnancy', 'Pregnancy', 'Flags alcohol, warns on caffeine.'],
-  ['celiac', 'Coeliac / gluten-free', 'Flags gluten, traces of gluten, and oats without a gluten-free label.'],
-  ['lactose', 'Lactose intolerant', 'Flags milk ingredients unless the product is labelled lactose-free.'],
+  ['celiac', 'Celiac / gluten-free', 'Flags gluten, traces of gluten, and oats without a gluten-free label.'],
+  ['lactose', 'Lactose intolerant', 'Flags milk ingredients unless the product is labeled lactose-free.'],
 ];
 const WATCH_OPTS: [string, string, string][] = [
   ['diabetes', 'Diabetes', 'Watch sugar.'],
@@ -1694,7 +1700,7 @@ function resultView(): string {
       <h2>Infant formula</h2>
       <p>Greenlit does not score infant formula or suggest a different one.</p>
       <p>Formula is a baby’s whole diet and its recipe is set by law: the long ingredient list is mostly the vitamins and minerals it is required to contain. Labels such as “processed” or “added sugar” that make sense for ordinary food do not apply to it.</p>
-      <p><strong>Don’t change, dilute or stop a formula because of an app.</strong> Talk to your paediatrician or health visitor first.</p>
+      <p><strong>Don’t change, dilute or stop a formula because of an app.</strong> Talk to your pediatrician first.</p>
       <p class="hint">What Greenlit does check: the allergens in your profile, and whether this exact barcode is under a US recall.</p>
     </section>
     ${p.ingredientsText ? `<section class="card"><h2>Ingredients</h2>${ingredientsBody(p)}</section>` : ''}`;
@@ -1752,7 +1758,7 @@ function resultView(): string {
       <h2>Per 100g</h2>
       <div class="nums">
         ${numberCell('Sugar', n.sugars)}${numberCell('Salt', n.salt)}${numberCell('Fat', n.fat)}${numberCell('Protein', n.protein)}
-        ${numberCell('Sat. fat', n.saturatedFat)}${numberCell('Carbs', n.carbs)}${numberCell('Fibre', n.fiber)}${numberCell('Energy', n.kcal, ' kcal')}
+        ${numberCell('Sat. fat', n.saturatedFat)}${numberCell('Carbs', n.carbs)}${numberCell('Fiber', n.fiber)}${numberCell('Energy', n.kcal, ' kcal')}
       </div>
     </section>`}
 
@@ -1763,7 +1769,7 @@ function resultView(): string {
       ${p.source === 'photo' && p.barcode && loadLabel(p.barcode) ? `<p>Your photo of this label is kept on this phone and used each time you scan barcode ${esc(p.barcode)}. <button class="link" data-action="label-forget" data-barcode="${esc(p.barcode)}">Forget the photo and look it up again</button></p>` : ''}
       ${p.source === 'demo' ? '<p>This is made-up demo data, not a real product.</p>' : ''}
       ${fixLink(p)}
-      <p>These words describe how the listed ingredients fit your profile. They are not a judgement of the product or its maker. <a href="./how.html">How Greenlit decides</a>.</p>
+      <p>These words describe how the listed ingredients fit your profile. They are not a judgment of the product or its maker. <a href="./how.html">How Greenlit decides</a>.</p>
       <p>${KIND_DISCLAIMER[kind]}</p>
     </footer>
 
@@ -1861,7 +1867,10 @@ function profileView(): string {
     <form data-form="profile" novalidate>
       ${nameField}
       <fieldset><legend>Allergies</legend>
-        <div class="opts opts--grid">${ALLERGY_OPTS.map(([v, l]) => check('allergies', v, l, undefined, who.allergies.includes(v))).join('')}</div>
+        <p class="opts__label opts__label--first">Major food allergens (US)</p>
+        <div class="opts opts--grid" id="allergies-major">${MAJOR_ALLERGY_OPTS.map(([v, l]) => check('allergies', v, l, undefined, who.allergies.includes(v))).join('')}</div>
+        <p class="opts__label">Others</p>
+        <div class="opts opts--grid" id="allergies-other">${OTHER_ALLERGY_OPTS.map(([v, l]) => check('allergies', v, l, undefined, who.allergies.includes(v))).join('')}</div>
       </fieldset>
       <fieldset><legend>Diet &amp; intolerances</legend>
         <div class="opts">${RULE_OPTS.map(([v, l, h]) => check('rules', v, l, h, who.rules.includes(v))).join('')}</div>

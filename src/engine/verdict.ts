@@ -120,7 +120,7 @@ export const ALLERGENS: AllergenDef[] = [
   },
   {
     id: 'sulphites',
-    label: 'sulphites',
+    label: 'sulfites',
     tags: ['sulphur-dioxide-and-sulphites', 'sulphites', 'sulfites'],
     terms: ['sulphite', 'sulfite', 'sulphur dioxide', 'sulfur dioxide', 'metabisulphite', 'metabisulfite', 'bisulphite', 'bisulfite', 'e220', 'e221', 'e222', 'e223', 'e224', 'e226', 'e227', 'e228', 'anhydride sulfureux', 'schwefeldioxid'],
   },
@@ -274,7 +274,7 @@ export function avoidHits(product: ProductData, profile: Profile): { id: string;
 }
 
 const RULE_LABEL: Record<string, string> = {
-  celiac: 'coeliac',
+  celiac: 'celiac',
   lactose: 'lactose',
   halal: 'halal',
   kosher: 'kosher',
@@ -530,14 +530,14 @@ export function computeVerdict(product: ProductData, profile: Profile): Verdict 
     const labelled = product.labels.some((l) => /no-gluten|gluten-free|sans-gluten|glutenfrei/.test(l));
     const inMain = hasTag(product.allergens, gluten) ? 'gluten' : findTerm(main, gluten);
     if (inMain) {
-      notSafe.push(`Contains ${inMain === 'gluten' ? 'gluten' : `gluten ("${inMain}")`} — not suitable for coeliac disease.`);
+      notSafe.push(`Contains ${inMain === 'gluten' ? 'gluten' : `gluten ("${inMain}")`} — not suitable for celiac disease.`);
     } else if (hasTag(product.traces, gluten) || findTerm(traceText, gluten)) {
-      notSafe.push('May contain traces of gluten — not suitable for coeliac disease.');
+      notSafe.push('May contain traces of gluten — not suitable for celiac disease.');
     } else if (!labelled) {
       const oats = findTerm(main, OATS);
       const sold = soldAs(SOLD_AS_GLUTEN);
       if (oats) unknown.push('Contains oats, which are often contaminated with gluten, and no gluten-free label was found in the data.');
-      else if (sold) notSafe.push(`Sold as “${sold}” (from its name or category) — not suitable for coeliac disease.`);
+      else if (sold) notSafe.push(`Sold as “${sold}” (from its name or category) — not suitable for celiac disease.`);
       else if (!hasText) unverifiable.push('celiac');
     }
   }

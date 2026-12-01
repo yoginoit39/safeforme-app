@@ -321,3 +321,21 @@ describe('a product with no ingredient list is still read by its name and catego
     expect(computeVerdict(real, veg).reasons[0]).toMatch(/^Contains /);
   });
 });
+
+describe('US spellings in what the user reads', () => {
+  const base = { name: 'x', traces: [], labels: [], source: 'openfoodfacts' as const, ingredientLangs: ['en'] };
+  it('celiac, not coeliac', () => {
+    const v = computeVerdict({ ...base, allergens: [], ingredientsText: 'wheat flour, salt' }, { allergies: [], rules: ['celiac'], watch: [], goal: 'none' });
+    expect(v.level).toBe('not-safe');
+    expect(v.reasons.join(' ')).toContain('celiac disease');
+    expect(v.reasons.join(' ')).not.toContain('coeliac');
+  });
+  it('sulfites, not sulphites, while labels spelled either way are still caught', () => {
+    for (const text of ['dried apricots, sulphur dioxide', 'dried apricots, sodium metabisulfite', 'wine, contains sulphites']) {
+      const v = computeVerdict({ ...base, allergens: [], ingredientsText: text }, { allergies: ['sulphites'], rules: [], watch: [], goal: 'none' });
+      expect(v.level, text).toBe('not-safe');
+      expect(v.reasons.join(' ')).toContain('sulfites');
+      expect(v.reasons.join(' ').replace(/"[^"]*"/g, '')).not.toContain('sulphites');
+    }
+  });
+});

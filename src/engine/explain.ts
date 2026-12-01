@@ -31,7 +31,7 @@ const NOTABLE: { name: string; group: TermGroup; note: string; source: string; n
   {
     name: 'Red No. 3 (erythrosine)',
     group: { terms: ['erythrosine', 'red 3', 'red no. 3', 'red no 3', 'fd&c red 3', 'fd&c red no. 3', 'e127', 'érythrosine'] },
-    note: 'Colour. The US FDA has withdrawn its approval for use in food; manufacturers have until January 2027 to remove it.',
+    note: 'Color. The US FDA has withdrawn its approval for use in food; manufacturers have until January 2027 to remove it.',
     source: 'US FDA',
   },
   {
@@ -49,7 +49,7 @@ const NOTABLE: { name: string; group: TermGroup; note: string; source: string; n
   {
     name: 'Titanium dioxide',
     group: { terms: ['titanium dioxide', 'e171', 'dioxyde de titane', 'titandioxid'] },
-    note: 'Whitening colour. Still permitted in the US, where the FDA is reviewing a request to withdraw it.',
+    note: 'Whitening color. Still permitted in the US, where the FDA is reviewing a request to withdraw it.',
     source: 'US FDA',
   },
   {
@@ -156,7 +156,7 @@ export function explain(product: ProductData, profile: Profile, verdict: Verdict
   if (watch.has('low-carb') && n.carbs !== undefined && n.carbs > 20) {
     insights.push({ tone: n.carbs > 50 ? 'bad' : 'warn', short: 'high carbs', title: `High in carbohydrates — ${fmt(n.carbs)}g per 100g`, detail: 'Above what your low-carb goal looks for.' });
   }
-  if (n.fiber !== undefined && n.fiber >= 3) insights.push({ tone: 'good', short: 'good fibre', title: `${n.fiber >= 6 ? 'High in' : 'A source of'} fibre — ${fmt(n.fiber)}g per 100g` });
+  if (n.fiber !== undefined && n.fiber >= 3) insights.push({ tone: 'good', short: 'good fiber', title: `${n.fiber >= 6 ? 'High in' : 'A source of'} fiber — ${fmt(n.fiber)}g per 100g` });
   if (n.protein !== undefined && n.protein >= 10) {
     insights.push({ tone: 'good', short: 'good protein', title: `Good protein — ${fmt(n.protein)}g per 100g`, detail: profile.goal === 'build-muscle' ? 'Helps your muscle-building goal.' : undefined });
   }
@@ -192,7 +192,7 @@ export function explain(product: ProductData, profile: Profile, verdict: Verdict
         detail: count ? `${es.slice(0, 6).join(', ').toUpperCase()}${words.length ? ` — plus ${list(words.slice(0, 3))}` : ''}. Approved for use, but a sign of industrial processing.` : 'Approved for use, but a sign of industrial processing.',
       });
     }
-    if (findTerm(main, WHOLEGRAIN)) insights.push({ tone: 'good', short: 'whole grains', title: 'Made with whole grains', detail: 'Whole grains keep the fibre and nutrients that refining removes.' });
+    if (findTerm(main, WHOLEGRAIN)) insights.push({ tone: 'good', short: 'whole grains', title: 'Made with whole grains', detail: 'Whole grains keep the fiber and nutrients that refining removes.' });
 
     const hasMeat = !!(findTerm(main, MEAT) || findTerm(main, PORK));
     for (const item of NOTABLE) {

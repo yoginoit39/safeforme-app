@@ -49,7 +49,7 @@ export function computeScore(product: ProductData, profile: Profile): Score | nu
     }
     if (n.fiber !== undefined && n.fiber >= 3) {
       value += 10;
-      parts.push('good fibre +10');
+      parts.push('good fiber +10');
     }
     if (n.protein !== undefined && n.protein >= 8) {
       value += 10;
