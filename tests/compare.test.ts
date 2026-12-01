@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sameProduct, whyNotComparable } from '../src/engine/compare';
+import { compareKey, sameProduct, whyNotComparable } from '../src/engine/compare';
 import type { ProductData } from '../src/types';
 
 export const product = (over: Partial<ProductData> = {}): ProductData => ({
@@ -41,6 +41,23 @@ describe('only like is compared with like', () => {
   it('a product is not compared with itself', () => {
     expect(sameProduct(food, product())).toBe(true);
     expect(whyNotComparable(food, product())).toMatch(/same product/);
+  });
+
+  it('two label photos with the same default name are different products when their ingredients differ', () => {
+    const a = product({ barcode: undefined, source: 'photo', name: 'Label photo', ingredientsText: 'oats, honey' });
+    const b = product({ barcode: undefined, source: 'photo', name: 'Label photo', ingredientsText: 'rice, salt' });
+    expect(sameProduct(a, b)).toBe(false);
+    expect(compareKey(a)).not.toBe(compareKey(b));
+    expect(whyNotComparable(a, b)).toBeNull();
+    // The very same photo read twice is still one product.
+    expect(sameProduct(a, product({ barcode: undefined, source: 'photo', name: 'Label photo', ingredientsText: 'Oats,  honey' }))).toBe(true);
+  });
+
+  it('a label photo, a name-search hit and a barcode scan can sit on either side', () => {
+    const photo = product({ barcode: undefined, source: 'photo', name: 'Label photo' });
+    const searched = product({ barcode: '777777', name: 'Found By Name' });
+    const usda = product({ barcode: '888888', source: 'usda' });
+    for (const [a, b] of [[photo, searched], [searched, photo], [photo, usda], [usda, searched]]) expect(whyNotComparable(a, b)).toBeNull();
   });
 
   it('two label photos without barcodes are different products when their names differ', () => {

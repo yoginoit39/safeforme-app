@@ -20,7 +20,7 @@ import { eNumberName } from './enumbers';
 import { isMicronutrient, parseIngredients, plainNutrient } from './ingredients';
 import { langName } from './lang';
 import { pinKey, type Alert } from './engine/pinned';
-import { sameProduct, whyNotComparable } from './engine/compare';
+import { compareKey, sameProduct, whyNotComparable } from './engine/compare';
 import { recheckPinned, type Checker } from './engine/watch';
 import { HISTORY_FILTERS, matchesFilter, type HistoryFilter } from './historyfilter';
 import { searchByName, type SearchHit } from './data/search';
@@ -961,9 +961,9 @@ function histRow(e: HistoryEntry, index: number, action = 'history-open', when =
   const kind = kindOf(e.product);
   // While two products are being picked for a comparison, a row is a tick box instead of a link.
   const pick = view === 'history' && picking !== null;
-  const picked = pick && picking!.includes(pinKey(e.product));
+  const picked = pick && picking!.includes(compareKey(e.product));
   const attrs = pick
-    ? `class="hist ${picked ? 'is-picked' : ''}" data-action="pick-toggle" data-key="${esc(pinKey(e.product))}" aria-pressed="${picked}"`
+    ? `class="hist ${picked ? 'is-picked' : ''}" data-action="pick-toggle" data-key="${esc(compareKey(e.product))}" aria-pressed="${picked}"`
     : `class="hist" data-action="${action}" data-index="${index}"`;
   if (kind === 'medicine') {
     // No verdict dot and no score for a medicine, and medicines are never compared.
@@ -1096,7 +1096,7 @@ function alertsHtml(): string {
 function compareBar(): string {
   if (!compareFirst) return '';
   return `<div class="cmpbar" role="status">
-    <p>Comparing with <strong>${esc(compareFirst.name)}</strong>. Scan the second product, search for it by name, or photograph its label.</p>
+    <p>Comparing with <strong>${esc(compareFirst.name)}</strong>. Scan the second product, search for it by name, photograph its label, or pick it from your history.</p>
     <button class="btn btn--small" data-action="compare-cancel">Cancel</button>
   </div>`;
 }
@@ -1980,7 +1980,7 @@ function historyView(): string {
   </div>`;
 
   // Two products from either list can be ticked and compared.
-  const total = new Set([...entries.map((e) => pinKey(e.product)), ...mine.map((i) => pinKey(i.product))]).size;
+  const total = new Set([...entries.map((e) => compareKey(e.product)), ...mine.map((i) => compareKey(i.product))]).size;
   const pickBar = compareFirst ? compareBar()
     : picking !== null
       ? `<div class="cmpbar cmpbar--pick" role="status">
@@ -2276,7 +2276,7 @@ app.addEventListener('click', (ev) => {
     }
     case 'pick-compare': {
       const all = [...loadHistory().map((e) => e.product), ...loadPinned().map((i) => i.product)];
-      const [a, b] = (picking ?? []).map((key) => all.find((p) => pinKey(p) === key));
+      const [a, b] = (picking ?? []).map((key) => all.find((p) => compareKey(p) === key));
       if (!a || !b) break;
       comparing = { a, b };
       go('compare');

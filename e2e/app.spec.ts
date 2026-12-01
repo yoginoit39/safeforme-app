@@ -892,3 +892,42 @@ test('compare: pick two products in the history', async ({ page }, info) => {
   await page.locator('.hist', { hasText: 'Spaghetti' }).click();
   await expect(page.locator('.cmp__name')).toHaveText(['Coca-Cola Original', 'Spaghetti Nº5']);
 });
+
+test('compare: a label photo and a name-search hit can be either side', async ({ page }, info) => {
+  await seed(page, { allergies: [], rules: ['halal'], watch: [], goal: 'none' }, 'TEST-KEY-123');
+  let photos = 0;
+  await page.route('https://generativelanguage.googleapis.com/**', (route) => {
+    photos++;
+    return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: JSON.stringify(photos === 1
+      ? { product_name: 'Gummy Sweets', ingredients_text: 'Glucose syrup, sugar, pork gelatine, citric acid', allergens: [], traces: [], nutriments: { sugars: 52, salt: 0.05, saturated_fat: 0, fat: 0.2, protein: 6, fiber: null, kcal: 340 }, contains_pork: true, contains_alcohol: false, contains_gelatin: true }
+      : { product_name: null, ingredients_text: 'Rice, sunflower oil, salt', allergens: [], traces: [], nutriments: null, contains_pork: false, contains_alcohol: false, contains_gelatin: false },
+    ) }] } }] } });
+  });
+  await open(page, info);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64');
+  const label = { name: 'label.png', mimeType: 'image/png', buffer: png };
+  const snap = async () => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('.view--scan [data-action="photo"]').click();
+    await (await chooser).setFiles(label);
+  };
+
+  // First side: a label photo. Second side: found by name.
+  await snap();
+  await expect(page.locator('.tag--photo')).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-action="compare-start"]').click();
+  await page.locator('#barcode-input').fill('cream');
+  await page.locator('form[data-form="barcode"] button[type=submit]').click();
+  await page.locator('.search .hist', { hasText: 'Spaghetti' }).click();
+  await expect(page.locator('.cmp__name')).toHaveText(['Gummy Sweets', 'Spaghetti Nº5']);
+
+  // First side: found by name. Second side: a label photo.
+  await page.locator('.nav__item[data-view="history"]').click();
+  await page.locator('.hist', { hasText: 'Spaghetti' }).click();
+  await page.locator('[data-action="compare-start"]').click();
+  await snap();
+  await expect(page.locator('.cmp__name')).toHaveText(['Spaghetti Nº5', 'Label photo'], { timeout: 20_000 });
+  await audit(page, info, '64-compare-photo-and-search');
+  // Both went into the history as ordinary scans.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.history.v1') ?? '[]').length)).toBe(3);
+});

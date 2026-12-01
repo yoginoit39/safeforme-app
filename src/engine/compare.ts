@@ -10,8 +10,14 @@ const kindOf = (p: ProductData): ProductKind => p.kind ?? 'food';
 
 const KIND_NOUN: Record<ProductKind, string> = { food: 'a food', beauty: 'a cosmetic', petfood: 'a pet food', supplement: 'a supplement', medicine: 'a medicine' };
 
+/**
+ * What tells two products apart on the compare screen. A barcode does; a label photo without one
+ * has only a name such as "Label photo", so what was read from it counts too.
+ */
+export const compareKey = (p: ProductData): string => (p.barcode ? pinKey(p) : `${pinKey(p)}:${(p.ingredientsText ?? '').toLowerCase().replace(/\s+/g, ' ').trim()}`);
+
 /** True when both are the same product (same barcode, or the same label photo). */
-export const sameProduct = (a: ProductData, b: ProductData): boolean => pinKey(a) === pinKey(b);
+export const sameProduct = (a: ProductData, b: ProductData): boolean => compareKey(a) === compareKey(b);
 
 /**
  * Only like is compared with like. Returns null when the two can be compared,
