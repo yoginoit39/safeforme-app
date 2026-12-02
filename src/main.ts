@@ -156,6 +156,9 @@ const ICONS = {
   question: '<path d="M9 9.2a3 3 0 1 1 4.6 2.5c-.9.6-1.6 1.2-1.6 2.4M12 17.7h0"/>',
   alert: '<path d="M12 6.5v7M12 17.5h0"/>',
   warning: '<path d="M12 4.5l8.5 14.5h-17zM12 10.5v3.5M12 16.6h0"/>',
+  compare: '<rect x="3.5" y="5" width="7" height="14" rx="2"/><rect x="13.5" y="5" width="7" height="14" rx="2"/>',
+  bookmark: '<path d="M7 4.5h10a1 1 0 0 1 1 1v14l-6-4-6 4v-14a1 1 0 0 1 1-1z"/>',
+  share: '<path d="M12 15V4.5M8 8l4-4 4 4M5.5 12.5v5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-5"/>',
   shield: '<path d="M12 3.5l7 2.6v5.4c0 4.2-2.8 7.3-7 9-4.2-1.7-7-4.8-7-9V6.1z"/><path d="M9 12l2.2 2.2L15.2 10"/>',
 } as const;
 
@@ -1215,8 +1218,8 @@ function scanView(): string {
     ${searchHtml()}
     <button class="btn btn--secondary" data-action="photo" ${busy ? 'disabled' : ''}>${icon('camera')}No barcode? Photograph the label</button>
     <button class="link photo-alt" data-action="photo-library" ${busy ? 'disabled' : ''}>or choose a photo you already took</button>
-    ${statsCard}
     ${recent}
+    ${statsCard}
     ${aiTipCard()}
     ${installCard()}
     ${samples}`;
@@ -1776,6 +1779,7 @@ function resultView(): string {
     kind === 'petfood' ? ''
     : `<p class="active-profile">${summary ? `Checked for: <strong>${esc(summary)}</strong>` : 'No profile set — this is a generic check. <button class="link" data-action="member-edit" data-id="me">Set up your profile</button>'}</p>`;
 
+  const pinned = p.source !== 'demo' && isPinned(p);
   const formula = kind === 'food' && isInfantFormula(p);
   const formulaCards = !formula ? '' : `
     <section class="card formula">
@@ -1811,6 +1815,11 @@ function resultView(): string {
       ${(!p.ingredientsText || (allergy && verdict.level !== 'not-safe')) && p.source !== 'photo' && p.source !== 'demo' ? `<button class="btn verdict__action" data-action="photo" ${p.barcode ? `data-for="${esc(p.barcode)}"` : ''}>${icon('camera')}${p.ingredientsText ? 'Check against my pack' : 'Photograph the label'}</button>` : ''}
     </section>
     ${recallHtml(p)}
+    <div class="quick" role="group" aria-label="What to do with this product">
+      <button class="quick__btn" data-action="compare-start">${icon('compare')}<span>Compare</span></button>
+      ${p.source === 'demo' ? '' : `<button class="quick__btn ${pinned ? 'is-on' : ''}" data-action="pin-toggle" aria-pressed="${pinned}" aria-label="${pinned ? 'Saved in My products. Tap to remove' : 'Save to My products'}">${icon('bookmark')}<span>${pinned ? 'Saved' : 'Save'}</span></button>`}
+      <button class="quick__btn" data-action="share">${icon('share')}<span>Share</span></button>
+    </div>
     ${checkedFor}
     ${familyHtml(p)}
     ${formulaCards}
@@ -1827,15 +1836,8 @@ function resultView(): string {
         ${p.barcode ? `<div class="product__code">Barcode ${esc(p.barcode)}</div>` : ''}
         ${sourceBadge}
       </div>
-      <button class="btn btn--secondary" data-action="compare-start">Compare with another</button>
-      <p class="hint">Opens the scanner. The next product you scan, search for or photograph is shown side by side with this one.</p>
-      <button class="btn btn--secondary" data-action="share">Share this result</button>
-      <p class="hint">Sends a picture with the product, a general check and the top reasons. Nothing from your profile is on it.</p>
-      ${p.source === 'demo' ? '' : isPinned(p)
-        ? `<p class="pin pin--on">${icon('check')}<span>In My products. Re-checked for recalls and recipe changes when you open Greenlit.</span></p>
-           <button class="btn btn--ghost" data-action="pin-toggle">Remove from My products</button>`
-        : `<button class="btn btn--secondary" data-action="pin-toggle">Add to My products</button>
-           <p class="hint">For things you buy again and again. Kept on this phone, and re-checked for recalls and recipe changes.</p>`}
+      ${pinned ? `<p class="pin pin--on">${icon('check')}<span>In My products. Re-checked for recalls and recipe changes when you open Greenlit.</span></p>` : ''}
+      <p class="hint">Sharing sends a picture with the product, a general check and the top reasons. Nothing from your profile is on it.</p>
     </section>
 
     ${kind !== 'food' || formula ? '' : `<section class="card">

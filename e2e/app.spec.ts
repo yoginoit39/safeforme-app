@@ -1056,3 +1056,33 @@ test('profiles: remove is offered on the list, and your own profile can be clear
   // Rex was untouched throughout.
   await expect(page.locator('.who', { hasText: 'Rex' })).toBeVisible();
 });
+
+test('result: compare, save and share sit right under the verdict', async ({ page }, info) => {
+  await seed(page, { allergies: ['milk'], rules: [], watch: [], goal: 'none' });
+  await open(page, info);
+  await lookup(page, '3017620422003');
+  await expect(page.locator('.quick__btn')).toHaveText(['Compare', 'Save', 'Share']);
+  // Reachable without hunting: directly after the verdict, before the long explanation cards.
+  const verdict = await page.locator('.verdict').boundingBox();
+  const quick = await page.locator('.quick').boundingBox();
+  const firstCard = await page.locator('.view--result .card').first().boundingBox();
+  expect(quick!.y).toBeGreaterThanOrEqual(verdict!.y + verdict!.height);
+  expect(quick!.y).toBeLessThan(firstCard!.y);
+  // Big enough to hit with a thumb.
+  for (const box of await page.locator('.quick__btn').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
+  await audit(page, info, '80-result-quick-actions');
+
+  // Saving shows its state on the button itself, and says so.
+  await page.locator('.quick [data-action="pin-toggle"]').click();
+  await expect(page.locator('.quick [data-action="pin-toggle"]')).toHaveText('Saved');
+  await expect(page.locator('.quick [data-action="pin-toggle"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.toast')).toContainText('added to My products');
+  await page.locator('.quick [data-action="pin-toggle"]').click();
+  await expect(page.locator('.quick [data-action="pin-toggle"]')).toHaveText('Save');
+
+  // Home: what you scanned comes before the counters.
+  await page.locator('.nav__item[data-view="scan"]').click();
+  const recent = await page.locator('.recent').boundingBox();
+  const stats = await page.locator('.stats').boundingBox();
+  expect(recent!.y).toBeLessThan(stats!.y);
+});
