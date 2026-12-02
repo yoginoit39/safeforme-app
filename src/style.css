@@ -297,6 +297,9 @@ details.samples[open] summary::after { content: '–'; }
 .num:nth-child(4) { background: var(--peach); }
 .num__value { overflow-wrap: anywhere; font-family: var(--display); font-weight: 700; font-size: min(1.25rem, 4.6vw); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .num__label { overflow-wrap: anywhere; font-size: min(0.74rem, 3.3vw); font-weight: 600; opacity: 0.7; }
+.num__base { overflow-wrap: anywhere; font-size: min(0.66rem, 3vw); opacity: 0.6; font-variant-numeric: tabular-nums; }
+.nums__note { margin: 0 0 6px; line-height: 1.45; }
+.nums__note + .hint { margin: 0 0 12px; }
 
 .legal { font-size: 0.78rem; color: var(--faint); line-height: 1.5; display: flex; flex-direction: column; gap: 6px; padding: 4px 6px 0; }
 .legal a { color: var(--muted); }

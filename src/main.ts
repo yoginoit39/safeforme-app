@@ -13,6 +13,7 @@ import { beautyFlags, computeBeautyVerdict } from './engine/beauty';
 import { computePetVerdict, petFoodSpecies, type Species } from './engine/pets';
 import { bandFor, computeScore, fmt } from './engine/score';
 import { explain, type Explanation } from './engine/explain';
+import { burn, inPortion, kcalInPortion, portionOf, teaspoons, type Portion } from './engine/portion';
 import { DEMO_EMOJI, DEMO_PRODUCTS, SAMPLE_BARCODES } from './data/demo';
 import { LookupError, lookupBarcode, lookupIn, setLookupLang, type OffKind } from './data/off';
 import { cutoutFor, type Cutout } from './cutout';
@@ -1329,8 +1330,11 @@ function whyHtml(why: Explanation, p: ProductData): string {
     ${notable}`;
 }
 
-function numberCell(label: string, value: number | undefined, unit = 'g'): string {
-  return `<div class="num"><span class="num__value">${value === undefined ? '—' : `${esc(fmt(value))}${unit}`}</span><span class="num__label">${label}</span></div>`;
+function numberCell(label: string, value: number | undefined, unit = 'g', portion: Portion | null = null): string {
+  // Per serving when the pack names one, with the per-100g figure kept underneath for comparing.
+  const main = value === undefined ? '—' : `${esc(fmt(portion ? (unit === ' kcal' ? kcalInPortion(value, portion) : inPortion(value, portion)) : value))}${unit}`;
+  const per100 = portion && value !== undefined ? `<span class="num__base">${esc(fmt(value))}${unit} /100g</span>` : '';
+  return `<div class="num"><span class="num__value">${main}</span><span class="num__label">${label}</span>${per100}</div>`;
 }
 
 /** Says plainly who was left out of this check, so a paused person is never mistaken for a clean result. */
@@ -1808,7 +1812,16 @@ function resultView(): string {
     : `<p class="active-profile">${summary ? `Checked for: <strong>${esc(summary)}</strong>` : 'No profile set — this is a generic check. <button class="link" data-action="member-edit" data-id="me">Set up your profile</button>'}</p>`;
 
   // The closed card still says the three numbers people look for first.
-  const glance = [n.sugars !== undefined ? `sugar ${fmt(n.sugars)}g` : '', n.salt !== undefined ? `salt ${fmt(n.salt)}g` : '', n.kcal !== undefined ? `${fmt(n.kcal)} kcal` : ''].filter(Boolean).join(' · ');
+  const portion = kind === 'food' ? portionOf(p) : null;
+  const per = (v: number) => fmt(portion ? inPortion(v, portion) : v);
+  const glance = [n.sugars !== undefined ? `sugar ${per(n.sugars)}g` : '', n.salt !== undefined ? `salt ${per(n.salt)}g` : '', n.kcal !== undefined ? `${fmt(portion ? kcalInPortion(n.kcal, portion) : n.kcal)} kcal` : ''].filter(Boolean).join(' · ');
+  const servingKcal = portion && n.kcal !== undefined ? kcalInPortion(n.kcal, portion) : undefined;
+  const servingBurn = servingKcal === undefined ? null : burn(servingKcal);
+  const servingSugar = portion && n.sugars !== undefined ? inPortion(n.sugars, portion) : 0;
+  const servingNote = portion
+    ? `<p class="nums__note">One serving is <strong>${esc(portion.label)}</strong>.${servingBurn ? ` Its ${esc(fmt(servingKcal!))} kcal is about what ${esc(servingBurn.walk)} or doing ${servingBurn.pushUps} push-ups uses.` : ''}${servingSugar >= 2 ? ` The sugar in it is ${esc(teaspoons(servingSugar))}.` : ''}</p>
+       <p class="hint">${servingBurn ? 'Walking and push-ups are a rough picture for a 70 kg adult, not a target. ' : ''}The small figures are per 100g, for comparing products.</p>`
+    : '';
   const pinned = p.source !== 'demo' && isPinned(p);
   const formula = kind === 'food' && isInfantFormula(p);
   const formulaCards = !formula ? '' : `
@@ -1870,10 +1883,11 @@ function resultView(): string {
       <p class="hint">Sharing sends a picture with the product, a general check and the top reasons. Nothing from your profile is on it.</p>
     </section>
 
-    ${kind !== 'food' || formula ? '' : foldCard('numbers', 'Nutrition per 100g', glance || 'Not listed for this product', `
-      <div class="nums">
-        ${numberCell('Sugar', n.sugars)}${numberCell('Salt', n.salt)}${numberCell('Fat', n.fat)}${numberCell('Protein', n.protein)}
-        ${numberCell('Sat. fat', n.saturatedFat)}${numberCell('Carbs', n.carbs)}${numberCell('Fiber', n.fiber)}${numberCell('Energy', n.kcal, ' kcal')}
+    ${kind !== 'food' || formula ? '' : foldCard('numbers', portion ? 'Nutrition per serving' : 'Nutrition per 100g', glance || 'Not listed for this product', `
+      ${servingNote}
+      <div class="nums ${portion ? 'nums--serving' : ''}">
+        ${numberCell('Sugar', n.sugars, 'g', portion)}${numberCell('Salt', n.salt, 'g', portion)}${numberCell('Fat', n.fat, 'g', portion)}${numberCell('Protein', n.protein, 'g', portion)}
+        ${numberCell('Sat. fat', n.saturatedFat, 'g', portion)}${numberCell('Carbs', n.carbs, 'g', portion)}${numberCell('Fiber', n.fiber, 'g', portion)}${numberCell('Energy', n.kcal, ' kcal', portion)}
       </div>`)}
 
     <footer class="legal">

@@ -4,6 +4,7 @@ import {
   eNumbers, findTerm, splitTraces, type TermGroup,
 } from './verdict';
 import { fmt } from './score';
+import { KCAL_PER_GRAM_SUGAR, burnText, inPortion, kcalInPortion, portionOf, teaspoons } from './portion';
 
 /**
  * The "why" behind a result, in plain words. Pure and deterministic: everything
@@ -132,33 +133,45 @@ export function explain(product: ProductData, profile: Profile, verdict: Verdict
   const sugarWatch = watch.has('sugar-strict') || watch.has('low-sugar');
 
   // --- nutrition ---
+  // Levels are decided per 100g so every product is judged alike. The amount shown is the one in
+  // a serving when the pack names one, because nobody eats "100g" of anything.
+  const portion = portionOf(product);
+  /** "21g per serving" when a serving is known, else "56.3g per 100g". */
+  const shown = (per100: number, unit = 'g') => (portion ? `${fmt(unit === ' kcal' ? kcalInPortion(per100, portion) : inPortion(per100, portion))}${unit} per serving` : `${fmt(per100)}${unit} per 100g`);
+  /** The per-100g figure as small print, only when the title shows a serving. */
+  const base = (per100: number, unit = 'g') => (portion ? ` ${fmt(per100)}${unit} per 100g.` : '');
+  const servingIs = portion ? `One serving is ${portion.label}. ` : '';
+  const join = (...parts: (string | undefined)[]) => parts.map((s) => (s ?? '').trim()).filter(Boolean).join(' ') || undefined;
   if (n.sugars !== undefined) {
-    const spoons = Math.round(n.sugars / 4);
-    const personal = sugarWatch ? ' That matters for your sugar watch.' : '';
-    if (n.sugars > 22.5) insights.push({ tone: 'bad', short: 'very high sugar', title: `Very high in sugar — ${fmt(n.sugars)}g per 100g`, detail: `About ${spoons} teaspoons of sugar in every 100g.${personal}` });
-    else if (n.sugars > 10) insights.push({ tone: 'warn', short: 'high sugar', title: `High in sugar — ${fmt(n.sugars)}g per 100g`, detail: `About ${spoons} teaspoon${spoons === 1 ? '' : 's'} of sugar in every 100g.${personal}` });
-    else if (sugarWatch && n.sugars > 5) insights.push({ tone: 'warn', short: 'sugar above your limit', title: `Moderate sugar — ${fmt(n.sugars)}g per 100g`, detail: 'Above the 5g level your sugar watch looks for.' });
-    else if (n.sugars <= 5) insights.push({ tone: 'good', short: 'low sugar', title: `Low in sugar — ${fmt(n.sugars)}g per 100g` });
+    const grams = portion ? inPortion(n.sugars, portion) : n.sugars;
+    const spoons = `${cap(teaspoons(grams))} of sugar${portion ? '' : ' in every 100g'}.`;
+    const energy = portion ? burnText(grams * KCAL_PER_GRAM_SUGAR) : '';
+    const personal = sugarWatch ? 'That matters for your sugar watch.' : '';
+    if (n.sugars > 22.5) insights.push({ tone: 'bad', short: 'very high sugar', title: `Very high in sugar — ${shown(n.sugars)}`, detail: join(servingIs, spoons, energy, personal, base(n.sugars)) });
+    else if (n.sugars > 10) insights.push({ tone: 'warn', short: 'high sugar', title: `High in sugar — ${shown(n.sugars)}`, detail: join(servingIs, spoons, energy, personal, base(n.sugars)) });
+    else if (sugarWatch && n.sugars > 5) insights.push({ tone: 'warn', short: 'sugar above your limit', title: `Moderate sugar — ${shown(n.sugars)}`, detail: join(servingIs, `Above the 5g per 100g level your sugar watch looks for.`, base(n.sugars)) });
+    else if (n.sugars <= 5) insights.push({ tone: 'good', short: 'low sugar', title: `Low in sugar — ${shown(n.sugars)}` });
   }
   if (n.salt !== undefined) {
-    const personal = watch.has('low-salt') ? ' That matters for your low-salt profile.' : '';
-    if (n.salt > 1.5) insights.push({ tone: 'bad', short: 'high salt', title: `High in salt — ${fmt(n.salt)}g per 100g`, detail: `Adults are generally advised to stay under about 5–6g of salt a day.${personal}` });
-    else if (watch.has('low-salt') && n.salt > 0.6) insights.push({ tone: 'warn', short: 'salt above your limit', title: `Moderate salt — ${fmt(n.salt)}g per 100g`, detail: 'Above the level your low-salt profile looks for.' });
-    else if (n.salt <= 0.3) insights.push({ tone: 'good', short: 'low salt', title: `Low in salt — ${fmt(n.salt)}g per 100g` });
+    const personal = watch.has('low-salt') ? 'That matters for your low-salt profile.' : '';
+    if (n.salt > 1.5) insights.push({ tone: 'bad', short: 'high salt', title: `High in salt — ${shown(n.salt)}`, detail: join(servingIs, 'Adults are generally advised to stay under about 5–6g of salt a day.', personal, base(n.salt)) });
+    else if (watch.has('low-salt') && n.salt > 0.6) insights.push({ tone: 'warn', short: 'salt above your limit', title: `Moderate salt — ${shown(n.salt)}`, detail: join(servingIs, 'Above the level your low-salt profile looks for.', base(n.salt)) });
+    else if (n.salt <= 0.3) insights.push({ tone: 'good', short: 'low salt', title: `Low in salt — ${shown(n.salt)}` });
   }
   if (n.saturatedFat !== undefined) {
-    const personal = watch.has('cholesterol') ? ' That matters for your cholesterol watch.' : '';
-    if (n.saturatedFat > 5) insights.push({ tone: n.saturatedFat > 10 ? 'bad' : 'warn', short: 'high saturated fat', title: `High in saturated fat — ${fmt(n.saturatedFat)}g per 100g`, detail: `Saturated fat is the kind linked to raised cholesterol.${personal}` });
+    const personal = watch.has('cholesterol') ? 'That matters for your cholesterol watch.' : '';
+    if (n.saturatedFat > 5) insights.push({ tone: n.saturatedFat > 10 ? 'bad' : 'warn', short: 'high saturated fat', title: `High in saturated fat — ${shown(n.saturatedFat)}`, detail: join(servingIs, 'Saturated fat is the kind linked to raised cholesterol.', personal, base(n.saturatedFat)) });
   }
   if (n.kcal !== undefined && n.kcal > 400) {
-    insights.push({ tone: profile.goal === 'lose-weight' ? 'warn' : 'info', short: 'calorie-dense', title: `Calorie-dense — ${fmt(n.kcal)} kcal per 100g`, detail: profile.goal === 'lose-weight' ? 'Small portions add up quickly, which works against your weight goal.' : 'Small portions add up quickly.' });
+    const energy = portion ? burnText(kcalInPortion(n.kcal, portion)) : '';
+    insights.push({ tone: profile.goal === 'lose-weight' ? 'warn' : 'info', short: 'calorie-dense', title: `Calorie-dense — ${shown(n.kcal, ' kcal')}`, detail: join(servingIs, energy, profile.goal === 'lose-weight' ? 'Small portions add up quickly, which works against your weight goal.' : 'Small portions add up quickly.', base(n.kcal, ' kcal')) });
   }
   if (watch.has('low-carb') && n.carbs !== undefined && n.carbs > 20) {
-    insights.push({ tone: n.carbs > 50 ? 'bad' : 'warn', short: 'high carbs', title: `High in carbohydrates — ${fmt(n.carbs)}g per 100g`, detail: 'Above what your low-carb goal looks for.' });
+    insights.push({ tone: n.carbs > 50 ? 'bad' : 'warn', short: 'high carbs', title: `High in carbohydrates — ${shown(n.carbs)}`, detail: join(servingIs, 'Above what your low-carb goal looks for.', base(n.carbs)) });
   }
-  if (n.fiber !== undefined && n.fiber >= 3) insights.push({ tone: 'good', short: 'good fiber', title: `${n.fiber >= 6 ? 'High in' : 'A source of'} fiber — ${fmt(n.fiber)}g per 100g` });
+  if (n.fiber !== undefined && n.fiber >= 3) insights.push({ tone: 'good', short: 'good fiber', title: `${n.fiber >= 6 ? 'High in' : 'A source of'} fiber — ${shown(n.fiber)}` });
   if (n.protein !== undefined && n.protein >= 10) {
-    insights.push({ tone: 'good', short: 'good protein', title: `Good protein — ${fmt(n.protein)}g per 100g`, detail: profile.goal === 'build-muscle' ? 'Helps your muscle-building goal.' : undefined });
+    insights.push({ tone: 'good', short: 'good protein', title: `Good protein — ${shown(n.protein)}`, detail: profile.goal === 'build-muscle' ? 'Helps your muscle-building goal.' : undefined });
   }
 
   // --- ingredients ---

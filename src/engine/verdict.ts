@@ -636,8 +636,16 @@ export function healthConcerns(product: ProductData, profile: Profile): string[]
   const watch = new Set(profile.watch);
   const out: string[] = [];
   if ((watch.has('sugar-strict') || watch.has('low-sugar')) && n.sugars !== undefined && n.sugars > 5) {
-    const spoons = Math.round((n.sugars / 4) * 2) / 2;
-    out.push(`${n.sugars > 15 ? 'Very high' : 'High'} in sugar for ${watch.has('sugar-strict') ? 'your close watch on sugar' : 'your low-sugar goal'} — ${amount(n.sugars)}g per 100g, about ${amount(spoons)} teaspoon${spoons === 1 ? '' : 's'}.`);
+    const level = `${n.sugars > 15 ? 'Very high' : 'High'} in sugar for ${watch.has('sugar-strict') ? 'your close watch on sugar' : 'your low-sugar goal'}`;
+    // The amount in a serving when the pack names one; the level itself is always decided per 100g.
+    if (product.servingGrams && product.servingGrams > 0) {
+      const grams = Math.round(((n.sugars * product.servingGrams) / 100) * 10) / 10;
+      const spoons = Math.round((grams / 4) * 2) / 2;
+      out.push(`${level} — ${amount(grams)}g per serving${spoons >= 0.5 ? `, about ${amount(spoons)} teaspoon${spoons === 1 ? '' : 's'}` : ''} (${amount(n.sugars)}g per 100g).`);
+    } else {
+      const spoons = Math.round((n.sugars / 4) * 2) / 2;
+      out.push(`${level} — ${amount(n.sugars)}g per 100g, about ${amount(spoons)} teaspoon${spoons === 1 ? '' : 's'}.`);
+    }
   }
   if (watch.has('low-salt') && n.salt !== undefined && n.salt > 0.6) {
     out.push(`${n.salt > 1.5 ? 'Very salty' : 'Salty'} for a low-salt diet — ${amount(n.salt)}g salt per 100g.`);

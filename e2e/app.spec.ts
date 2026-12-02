@@ -835,7 +835,7 @@ test('compare: start from a result, and the next product is the second one', asy
   expect(Math.abs(left!.width - right!.width)).toBeLessThan(2);
   // Reasons about the same subject share a row; a reason only one product has leaves the other side empty.
   const reasons = page.locator('.cmp__sec', { hasText: 'Why they were flagged' }).locator('.cmp__row');
-  await expect(reasons.nth(0).locator('.cmp__cell')).toHaveText([/Very high in sugar .* 56\.3g/, /High in sugar .* 10\.9g/]);
+  await expect(reasons.nth(0).locator('.cmp__cell')).toHaveText([/Very high in sugar .* 56\.3g/, /High in sugar .*10\.9g per 100g/]);
   await expect(reasons.nth(1).locator('.cmp__cell')).toHaveText([/Contains milk/, 'Not flagged for this']);
   // The numbers: sugar matters for this profile, so it comes first and the lower one is marked. Nothing else is.
   const numbers = page.locator('.cmp__sec', { hasText: 'The numbers' });
