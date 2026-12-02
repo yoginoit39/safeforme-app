@@ -2,7 +2,7 @@ import '@fontsource-variable/fraunces/wght.css';
 import './style.css';
 import { App as NativeApp } from '@capacitor/app';
 import { Haptics, NotificationType } from '@capacitor/haptics';
-import type { HistoryEntry, Member, ProductData, ProductKind, Profile, StackItem, Verdict } from './types';
+import { EMPTY_PROFILE, type HistoryEntry, type Member, type ProductData, type ProductKind, type Profile, type StackItem, type Verdict } from './types';
 import { LIMITS_SOURCE, computeSupplementVerdict, dailyTotals, doseText, limitKey, supplementNotes, type AgeBand } from './engine/supplements';
 import { childConcerns, isInfantFormula, isUnder4, withChildChecks } from './engine/children';
 import { recallFor, type Recall } from './data/recalls';
@@ -719,6 +719,28 @@ function addMember(kind: Member['kind']) {
   render();
   window.scrollTo(0, 0);
   (document.getElementById('member-name') as HTMLInputElement | null)?.focus();
+}
+
+/** "You" can't be removed, but everything set for you can be cleared in one go. */
+async function clearMine() {
+  const before = profile;
+  const choice = await ask('Clear your profile?', 'Everything set for you is deleted from this phone: allergies, diet, health choices and your avoid list. Scans become a generic check for you. Family and pets are kept.', [
+    { id: 'clear', label: 'Clear my profile', style: 'danger' },
+    { id: 'cancel', label: 'Keep', style: 'ghost' },
+  ]);
+  if (choice !== 'clear') return;
+  profile = { ...EMPTY_PROFILE, skin: [], avoidCustom: [] };
+  saveProfile(profile);
+  editing = null;
+  draft = null;
+  render();
+  window.scrollTo(0, 0);
+  showToast('Your profile was cleared', () => {
+    profile = before;
+    saveProfile(profile);
+    if (!editorOpen()) render();
+    showToast('Your profile is back');
+  });
 }
 
 async function removeMember(id: string) {
@@ -2031,14 +2053,16 @@ function check(name: string, value: string, label: string, hint: string | undefi
 /** One card per person or pet: who they are and what is set, so a saved profile can be seen at a glance. */
 function whoCard(id: string, name: string, summary: string, empty: string): string {
   const off = paused.has(id);
-  return `<button type="button" class="who ${off ? 'is-paused' : ''}" data-action="member-select" data-id="${esc(id)}">
+  // Removing is offered right on the list, not only at the bottom of the edit form. "You" can't be removed.
+  const remove = id === 'me' ? '' : `<button type="button" class="who__remove" data-action="member-remove" data-id="${esc(id)}" aria-label="Remove ${esc(name)}">Remove</button>`;
+  return `<div class="who-row"><button type="button" class="who ${off ? 'is-paused' : ''}" data-action="member-select" data-id="${esc(id)}">
     <span class="who__avatar" aria-hidden="true">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>
     <span class="who__text">
       <strong>${esc(name)}${off ? ' <span class="tag">Paused</span>' : ''}</strong>
       <small class="${summary ? '' : 'who__empty'}">${esc(summary || empty)}</small>
     </span>
     <span class="who__go">Edit</span>
-  </button>`;
+  </button>${remove}</div>`;
 }
 
 /** The Profile screen: everyone scans are checked for. */
@@ -2084,8 +2108,10 @@ function profileView(): string {
         : ''}`
     : '';
   const removeButton = member && !isNew
-    ? `<button class="btn btn--ghost" type="button" data-action="member-remove" data-id="${esc(member.id)}">Remove ${esc(member.name)}</button>`
-    : '';
+    ? `<button class="btn btn--remove" type="button" data-action="member-remove" data-id="${esc(member.id)}">Remove ${esc(member.name)}</button>`
+    : !member && !onboarding && profileSummary(profile)
+      ? `<button class="btn btn--remove" type="button" data-action="me-clear">Clear my profile</button>`
+      : '';
   const saveLabel = (noun: string) => (isNew ? `Add ${noun}` : `Save ${esc(member?.name ?? '')}`);
 
   if (member && member.kind !== 'person') {
@@ -2523,6 +2549,9 @@ app.addEventListener('click', (ev) => {
       break;
     case 'member-add':
       addMember(el.dataset.kind === 'person' ? 'person' : 'dog');
+      break;
+    case 'me-clear':
+      void clearMine();
       break;
     case 'member-remove':
       void removeMember(el.dataset.id ?? '');

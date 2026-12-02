@@ -1014,3 +1014,45 @@ test('compare: a verdict row for everyone, allergens on top, missing lists said 
   await expect(page.locator('.cmp__sec', { hasText: 'Why they were flagged' }).locator('.cmp__cell--none').first()).toHaveText('Could not be checked: no ingredient list');
   await audit(page, info, '66-compare-missing-list');
 });
+
+test('profiles: remove is offered on the list, and your own profile can be cleared', async ({ page }, info) => {
+  await seed(page, { allergies: ['peanuts'], rules: ['halal'], watch: [], goal: 'none' });
+  await open(page, info);
+  await page.evaluate(() => localStorage.setItem('safescan.family.v1', JSON.stringify([
+    { id: 'a', name: 'Aisha', kind: 'person', profile: { allergies: ['milk'], rules: [], watch: [], goal: 'none' } },
+    { id: 'r', name: 'Rex', kind: 'dog', profile: { allergies: [], rules: [], watch: [], goal: 'none' } },
+  ])));
+  await page.reload();
+  await page.locator('.nav__item[data-view="profile"]').click();
+
+  // Every person and pet has a Remove button on the list. "You" does not.
+  await expect(page.locator('.who__remove')).toHaveCount(2);
+  await expect(page.locator('.who-row', { hasText: 'You' }).locator('.who__remove')).toHaveCount(0);
+  // It is a red button, so it reads as "delete" at a glance.
+  expect(await page.locator('.who__remove').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(200, 50, 31)');
+  await audit(page, info, '70-profiles-remove-on-list');
+
+  // It asks first, and Keep changes nothing.
+  await page.locator('.who-row', { hasText: 'Aisha' }).locator('.who__remove').click();
+  await expect(page.locator('.sheet')).toContainText('Remove Aisha?');
+  await page.locator('.sheet button[data-id="cancel"]').click();
+  await expect(page.locator('.who', { hasText: 'Aisha' })).toBeVisible();
+
+  await page.locator('.who-row', { hasText: 'Aisha' }).locator('.who__remove').click();
+  await page.locator('.sheet button[data-id="remove"]').click();
+  await expect(page.locator('.who', { hasText: 'Aisha' })).toHaveCount(0);
+  await expect(page.locator('.toast')).toContainText('Aisha removed');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.family.v1') ?? '[]').map((m: { name: string }) => m.name))).toEqual(['Rex']);
+
+  // Your own profile: cleared from its edit screen, with Undo.
+  await page.locator('.who', { hasText: 'You' }).click();
+  expect(await page.locator('[data-action="me-clear"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(200, 50, 31)');
+  await page.locator('[data-action="me-clear"]').click();
+  await page.locator('.sheet button[data-id="clear"]').click();
+  await expect(page.locator('.who', { hasText: 'You' })).toContainText('Nothing set yet');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('safescan.profile.v1') ?? '{}').allergies)).toEqual([]);
+  await page.locator('.toast button').click();
+  await expect(page.locator('.who', { hasText: 'You' })).toContainText('peanut');
+  // Rex was untouched throughout.
+  await expect(page.locator('.who', { hasText: 'Rex' })).toBeVisible();
+});
