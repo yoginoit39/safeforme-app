@@ -66,7 +66,7 @@ const SUPP_CODE = '012345678905';
 const none = { allergies: [], rules: [], watch: [], goal: 'none', skin: [] };
 const STATE = {
   'safescan.flags.v1': { onboarded: true, installDismissed: true, aiTipDismissed: true },
-  'safescan.profile.v1': { ...none, allergies: ['milk'], watch: ['diabetes'], skin: ['fragrance'] },
+  'safescan.profile.v1': { ...none, allergies: ['milk'], watch: ['sugar-strict'], skin: ['fragrance'] },
   'safescan.family.v1': [
     { id: 'm1', name: 'Aisha', kind: 'person', age: '4-8', profile: { ...none, allergies: ['peanuts'] } },
     { id: 'm2', name: 'Baby Leo', kind: 'person', age: 'under1', profile: none },
