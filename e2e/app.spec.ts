@@ -20,13 +20,18 @@ test('first run: welcome → profile → home', async ({ page }, info) => {
   await page.locator('form[data-form="profile"] button[type=submit]').click();
 
   // The home screen names who is being scanned for, and shows what is set for them.
-  await expect(page.locator('.pill')).toHaveText(['You']);
+  // The pill says it at a glance; the details stay closed so the Scan button is near the top.
+  await expect(page.locator('.pill')).toHaveText([/^You\s*peanut allergy \+2$/]);
+  await expect(page.locator('.peek')).toHaveCount(0);
+  await page.locator('.pill').click();
   await expect(page.locator('.peek')).toContainText('peanut allergy · halal · watch sugar closely');
+  await page.locator('.pill').click();
   await expect(page.locator('.nav')).toBeVisible();
   await audit(page, info, '03-home-first-time');
 
   // The profile really was saved.
   await page.reload();
+  await page.locator('.pill').click();
   await expect(page.locator('.peek')).toContainText('peanut allergy · halal · watch sugar closely');
 });
 
@@ -1085,4 +1090,47 @@ test('result: compare, save and share sit right under the verdict', async ({ pag
   const recent = await page.locator('.recent').boundingBox();
   const stats = await page.locator('.stats').boundingBox();
   expect(recent!.y).toBeLessThan(stats!.y);
+});
+
+test('result: one clear reason first, every allergen always shown, detail one tap away', async ({ page }, info) => {
+  // Two allergies and two other rules, against the product that breaks all of them.
+  await seed(page, { allergies: ['peanuts', 'milk'], rules: ['halal', 'kosher', 'vegetarian'], watch: [], goal: 'none' });
+  await open(page, info);
+  await lookup(page, '1111111111111');
+  await expect(page.locator('.verdict__title')).toHaveText('Not for you');
+
+  // Both allergens are in plain sight. Nothing about an allergy is ever behind a tap.
+  const shown = page.locator('.verdict > .verdict__reasons li');
+  const visible = await shown.allInnerTexts();
+  expect(visible.some((t) => /Contains peanuts/.test(t))).toBe(true);
+  expect(visible.some((t) => /Contains milk/.test(t))).toBe(true);
+  // Only reasons that name one of the allergens are up here (a rule that names milk counts too).
+  expect(visible.every((t) => /peanut|milk/i.test(t))).toBe(true);
+  // The other reasons are counted on the button, and open in place.
+  const more = page.locator('.verdict__more');
+  await expect(more.locator('summary')).toHaveText(/^\d+ more reasons$/);
+  await expect(more.locator('li').first()).toBeHidden();
+  await more.locator('summary').click();
+  await expect(more.locator('li').first()).toBeVisible();
+  await audit(page, info, '81-result-reasons-open');
+
+  // Reference sections are closed, but each still gives its answer in one line.
+  const processing = page.locator('.fold[data-fold="processing"]');
+  await expect(processing.locator('.fold__glance')).toContainText('4 of 4');
+  await expect(processing.locator('.nova')).toBeHidden();
+  const numbers = page.locator('.fold[data-fold="numbers"]');
+  await expect(numbers.locator('.fold__glance')).toHaveText('sugar 38.3g · salt 2.8g · 1540 kcal');
+  await expect(numbers.locator('.nums')).toBeHidden();
+  await numbers.locator('summary').click();
+  await expect(numbers.locator('.nums')).toBeVisible();
+
+  // What was opened stays open when the screen redraws (here: saving the product).
+  await page.locator('.quick [data-action="pin-toggle"]').click();
+  await expect(numbers.locator('.nums')).toBeVisible();
+  await expect(more.locator('li').first()).toBeVisible();
+
+  // A product with a single reason shows it plainly, with no button.
+  await lookup(page, '8076800195057');
+  await expect(page.locator('.verdict__more')).toHaveCount(0);
+  await expect(page.locator('.fold[data-fold="numbers"] .nums')).toBeHidden(); // a new product starts closed
 });

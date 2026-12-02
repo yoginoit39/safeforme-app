@@ -703,3 +703,24 @@ legend { font-family: var(--display); font-weight: 700; font-size: 1.3rem; lette
 .quick__btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .quick__btn.is-on { background: var(--lime); }
 .quick__btn.is-on .icon path { fill: currentColor; }
+
+/* ---------- result: one clear reason, detail one tap away ---------- */
+.verdict__more { margin-top: 8px; }
+.verdict__more > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 0.9rem; font-weight: 700; background: rgba(255, 255, 255, 0.2); }
+.verdict__more > summary::-webkit-details-marker { display: none; }
+.verdict__more > summary::after { content: '+'; font-size: 1.1rem; line-height: 1; }
+.verdict__more[open] > summary::after { content: '–'; }
+.verdict__more > summary:focus-visible, .fold > summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.verdict__more .verdict__reasons { margin-top: 8px; }
+.fold { gap: 0; padding: 0; }
+.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; padding: 18px 22px; min-height: 64px; border-radius: 28px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: '+'; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--lime); display: grid; place-items: center; font-size: 1.2rem; font-weight: 700; line-height: 1; }
+.fold[open] > summary::after { content: '–'; }
+.fold__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fold__title { font-family: var(--display); font-weight: 700; font-size: 1.15rem; line-height: 1.2; }
+.fold__glance { font-size: 0.88rem; color: var(--muted); overflow-wrap: anywhere; }
+.fold__body { padding: 0 22px 22px; display: flex; flex-direction: column; gap: 14px; }
+.pill small { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+/* "hidden" still lets the box scroll inside itself when something in it is focused or scrolled to, which dragged the photo out of place. "clip" cannot scroll. */
+.verdict { overflow: clip; }

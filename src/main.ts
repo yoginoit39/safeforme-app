@@ -214,6 +214,8 @@ let compareFirst: ProductData | null = null;
 let comparing: { a: ProductData; b: ProductData } | null = null;
 /** History screen: the products ticked for a comparison, or null when not picking. */
 let picking: string[] | null = null;
+/** Result screen: which fold-out sections are open, so a redraw does not snap them shut. */
+const openFolds = new Set<string>();
 let notice: Notice | null = null;
 let busy: string | null = null;
 let scanning = false;
@@ -374,6 +376,7 @@ function openResult(product: ProductData, fresh: boolean) {
     return;
   }
   if (ai?.product !== product) ai = null;
+  if (current !== product) openFolds.clear();
   current = product;
   if (fresh) {
     // A medicine has no verdict, so it gets the plain "found it" cue.
@@ -1097,7 +1100,7 @@ function searchHtml(): string {
 function openPeek(): string | null {
   if (peek === 'none') return null;
   if (peek === 'me' || family.some((m) => m.id === peek)) return peek;
-  return family.length ? null : 'me';
+  return null; // closed until a pill is tapped, so the Scan button stays near the top
 }
 
 /** Recall and recipe alerts for "My products". The only things that put a message at the top of the home screen. */
@@ -1130,7 +1133,10 @@ function scanningForHtml(): string {
   if (!family.length && !fullParts(profile).length) {
     return `<p class="active-profile">No profile yet, so results aren’t personal. <button class="link" data-action="member-edit" data-id="me">Set yours up</button></p>`;
   }
-  const everyone = [{ id: 'me', name: 'You', note: '' }, ...family.map((m) => ({ id: m.id, name: m.name, note: m.kind === 'person' ? ageNote(m).replace('Age ', '') : m.kind }))];
+  // On your own, the pill itself says what is set for you: no tap needed to check.
+  const mine = fullParts(profile);
+  const myNote = family.length || !mine.length ? '' : `${mine[0]}${mine.length > 1 ? ` +${mine.length - 1}` : ''}`;
+  const everyone = [{ id: 'me', name: 'You', note: myNote }, ...family.map((m) => ({ id: m.id, name: m.name, note: m.kind === 'person' ? ageNote(m).replace('Age ', '') : m.kind }))];
   const open = openPeek();
   const pills = everyone.map((e) => {
     const off = paused.has(e.id);
@@ -1274,13 +1280,11 @@ function whyHtml(why: Explanation, p: ProductData): string {
     : '';
   const proc = why.processing;
   const processing = proc
-    ? `<section class="card">
-        <h2>How processed is it?</h2>
+    ? foldCard('processing', 'How processed is it?', `${esc(proc.title)} · ${proc.group} of 4${proc.estimated ? ' · estimate' : ''}`, `
         <div class="nova" role="img" aria-label="Processing level ${proc.group} of 4">${[1, 2, 3, 4].map((g) => `<span class="nova__step nova__step--${g} ${g === proc.group ? 'is-on' : ''}">${g}</span>`).join('')}</div>
         <div class="nova__title">${esc(proc.title)}${proc.estimated ? ' <span class="tag">estimate</span>' : ''}</div>
         <p>${rich(proc.text)}</p>
-        ${proc.source ? `<p class="source">Source: ${rich(proc.source)}</p>` : ''}
-      </section>`
+        ${proc.source ? `<p class="source">Source: ${rich(proc.source)}</p>` : ''}`)
     : '';
   const notable = why.ingredients.length
     ? `<section class="card">
@@ -1743,6 +1747,30 @@ function medicineView(p: ProductData): string {
     <div class="actionbar"><button class="btn btn--primary btn--big" data-action="scan-next">Scan next product</button></div>`;
 }
 
+/**
+ * The reasons under the verdict. One clear reason is read; nine are skimmed past. So the first one
+ * is shown, every allergen is always shown, and the rest are one tap away.
+ */
+function reasonsHtml(verdict: Verdict, allergens: string[]): string {
+  const item = (r: string) => `<li>${rich(r)}</li>`;
+  const top = allergens.length ? verdict.reasons.filter((r) => allergens.includes(r)) : verdict.reasons.slice(0, 1);
+  const rest = verdict.reasons.filter((r) => !top.includes(r));
+  if (rest.length < 2) return `<ul class="verdict__reasons">${verdict.reasons.map(item).join('')}</ul>`;
+  return `<ul class="verdict__reasons">${top.map(item).join('')}</ul>
+    <details class="verdict__more" data-fold="reasons" ${openFolds.has('reasons') ? 'open' : ''}>
+      <summary>${rest.length} more reasons</summary>
+      <ul class="verdict__reasons">${rest.map(item).join('')}</ul>
+    </details>`;
+}
+
+/** A card that shows its answer in one line and opens for the detail. */
+function foldCard(id: string, title: string, glance: string, body: string): string {
+  return `<details class="card fold" data-fold="${id}" ${openFolds.has(id) ? 'open' : ''}>
+    <summary><span class="fold__text"><span class="fold__title">${title}</span><span class="fold__glance">${glance}</span></span></summary>
+    <div class="fold__body">${body}</div>
+  </details>`;
+}
+
 function resultView(): string {
   const p = current;
   if (!p) return `<p class="empty">No result open.</p><button class="btn btn--primary" data-action="nav" data-view="scan">Scan a product</button>`;
@@ -1779,6 +1807,8 @@ function resultView(): string {
     kind === 'petfood' ? ''
     : `<p class="active-profile">${summary ? `Checked for: <strong>${esc(summary)}</strong>` : 'No profile set — this is a generic check. <button class="link" data-action="member-edit" data-id="me">Set up your profile</button>'}</p>`;
 
+  // The closed card still says the three numbers people look for first.
+  const glance = [n.sugars !== undefined ? `sugar ${fmt(n.sugars)}g` : '', n.salt !== undefined ? `salt ${fmt(n.salt)}g` : '', n.kcal !== undefined ? `${fmt(n.kcal)} kcal` : ''].filter(Boolean).join(' · ');
   const pinned = p.source !== 'demo' && isPinned(p);
   const formula = kind === 'food' && isInfantFormula(p);
   const formulaCards = !formula ? '' : `
@@ -1809,7 +1839,7 @@ function resultView(): string {
       ${heroImage(p)}
       <div class="verdict__icon">${icon(VERDICT_ICON[verdict.level])}</div>
       <h1 class="verdict__title">${formula && verdict.level === 'safe' && !allergy ? 'Nothing flagged' : verdictTitle(verdict.level, kind, allergy)}</h1>
-      <ul class="verdict__reasons">${verdict.reasons.map((r) => `<li>${rich(r)}</li>`).join('')}</ul>
+      ${reasonsHtml(verdict, kind === 'petfood' ? [] : allergenReasons(verdict, profile))}
       ${verdict.warnings.map((w) => `<p class="verdict__warning">${icon('warning')}<span>${rich(w)}</span></p>`).join('')}
       ${p.badIngredients ? '<p class="verdict__note">The database entry for this product has advertising text where the ingredients should be, so Greenlit ignored it.</p>' : ''}
       ${(!p.ingredientsText || (allergy && verdict.level !== 'not-safe')) && p.source !== 'photo' && p.source !== 'demo' ? `<button class="btn verdict__action" data-action="photo" ${p.barcode ? `data-for="${esc(p.barcode)}"` : ''}>${icon('camera')}${p.ingredientsText ? 'Check against my pack' : 'Photograph the label'}</button>` : ''}
@@ -1840,13 +1870,11 @@ function resultView(): string {
       <p class="hint">Sharing sends a picture with the product, a general check and the top reasons. Nothing from your profile is on it.</p>
     </section>
 
-    ${kind !== 'food' || formula ? '' : `<section class="card">
-      <h2>Per 100g</h2>
+    ${kind !== 'food' || formula ? '' : foldCard('numbers', 'Nutrition per 100g', glance || 'Not listed for this product', `
       <div class="nums">
         ${numberCell('Sugar', n.sugars)}${numberCell('Salt', n.salt)}${numberCell('Fat', n.fat)}${numberCell('Protein', n.protein)}
         ${numberCell('Sat. fat', n.saturatedFat)}${numberCell('Carbs', n.carbs)}${numberCell('Fiber', n.fiber)}${numberCell('Energy', n.kcal, ' kcal')}
-      </div>
-    </section>`}
+      </div>`)}
 
     <footer class="legal">
       <p>${SOURCE_CREDIT[p.source] ?? ATTRIBUTION}</p>
@@ -2723,6 +2751,15 @@ app.addEventListener('submit', (ev) => {
       break;
   }
 });
+
+// Remember which fold-out sections are open ("toggle" does not bubble, so it is caught on the way down).
+app.addEventListener('toggle', (ev) => {
+  const d = ev.target as HTMLDetailsElement;
+  const id = d.dataset?.fold;
+  if (!id) return;
+  if (d.open) openFolds.add(id);
+  else openFolds.delete(id);
+}, true);
 
 // The Save button names who is being saved, as the name is typed.
 app.addEventListener('input', (ev) => {
