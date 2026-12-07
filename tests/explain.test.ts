@@ -20,7 +20,7 @@ const spread = product({
 describe('why: summary of what is in a product', () => {
   it('explains a sugary spread: sugar first, palm oil, saturated fat, ultra-processed', () => {
     const w = why(spread);
-    expect(w.headline).toBe('Safe for you to eat, but not a healthy choice.');
+    expect(w.headline).toBe('Fits your profile, but not a healthy choice.');
     expect(w.summary).toMatch(/Mainly because of very high sugar/);
     const t = titles(spread);
     expect(t).toMatch(/Very high in sugar — 56.3g per 100g/);

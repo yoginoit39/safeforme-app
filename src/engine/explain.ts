@@ -249,7 +249,7 @@ export function explain(product: ProductData, profile: Profile, verdict: Verdict
     headline = 'Fine now and then.';
     summary = negatives.length ? `Held back by ${list(negatives.slice(0, 3))}.${positives.length ? ` On the plus side: ${list(positives.slice(0, 2))}.` : ''}` : 'An average product with nothing especially good or bad.';
   } else {
-    headline = verdict.level === 'safe' ? 'Safe for you to eat, but not a healthy choice.' : 'Not a healthy choice.';
+    headline = verdict.level === 'safe' ? 'Fits your profile, but not a healthy choice.' : 'Not a healthy choice.';
     summary = negatives.length ? `Mainly because of ${list(negatives.slice(0, 4))}.` : 'Its overall nutrition rating is low.';
   }
 

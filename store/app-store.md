@@ -17,7 +17,7 @@ Greenlit: Ingredient Scanner
 Food, cosmetics, supplements
 
 ## Promotional text (max 170)
-Scan food, cosmetics, supplements or pet food and see what's in it, checked against your allergies, diet, family and pets, with the source for every flag. Free, no account.
+Scan food, cosmetics, supplements or pet food. See what's in it, checked against your allergies, diet, family and pets, with a source for every flag. Free.
 
 ## Keywords (max 100, comma separated, no spaces)
 allergy,halal,vegan,gluten,barcode,cosmetics,supplement,vitamins,pet,baby,sugar,kosher,e-number

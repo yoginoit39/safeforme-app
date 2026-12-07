@@ -4,7 +4,8 @@ import { chromium } from '@playwright/test';
 
 const BASE = process.env.APP_URL ?? 'http://localhost:5174/';
 const TARGETS = [
-  { dir: 'store/app-store-screenshots', width: 430, height: 932, scale: 3 }, // 1290 x 2796
+  { dir: 'store/app-store-screenshots', width: 430, height: 932, scale: 3 }, // 1290 x 2796: iPhone with Dynamic Island (large display)
+  { dir: 'store/app-store-screenshots-medium', width: 402, height: 874, scale: 3 }, // 1206 x 2622: iPhone with Dynamic Island (medium display), the required slot
   { dir: 'store/screenshots', width: 400, height: 800, scale: 3 }, // 1200 x 2400
 ];
 
